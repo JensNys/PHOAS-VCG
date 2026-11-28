@@ -60,7 +60,12 @@ Module Foas.
   
   
   Inductive Contract := 
-     | MkContract (forallVar : string) (pre : prop) (prog : PL.Prog) (arg : string) (result: string) (post : prop).
+     | MkContract (forallVar : string)
+                   (pre : prop) 
+                   (prog : PL.Prog) 
+                   (arg : string) 
+                   (resultName: string) 
+                   (post : prop).
 
   
 

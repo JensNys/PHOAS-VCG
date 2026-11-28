@@ -21,7 +21,7 @@ Module Examples.
 
   (* a PHOAS proposition that is generic in the type of logic variables V:
      forall x, x <= x + 1 *)
-  Definition phoas_example {V : Set} `{Phoas.LogicVariable V} : Phoas.prop V :=
+  Definition phoas_example {V : Set} `{Phoas.LogicalValue V} : Phoas.prop V :=
     Phoas.Forall (fun x => Phoas.Cmp SmallerThanEqual x (Phoas.add x (Phoas.lit 1))).
 
   (* instantiated with readers it becomes a FOAS proposition *)
@@ -33,22 +33,32 @@ Module Examples.
   
 
 
-  (* forall x, True -> succ(x) = result -> result > x *)
+  (* forall x, x >= 0 -> succ(x) = result -> result > 0 /\ result > x *)
   Definition succ_contract : Foas.Contract :=
-    Foas.MkContract "x" Foas.T succ "x" "result"
-      (Foas.Cmp GreaterThan (PL.Var "result") (PL.Var "x")).
+    Foas.MkContract
+      "x"        (* quantified variable *)
+      (Foas.Cmp GreaterThanEqual
+         (PL.Var "x") (PL.Lit 0))     (* precondition *)
+      succ       (* program *)
+      "x"        (* argument of the program *)
+      "result"   (* name of the result *)
+      (* postcondition *)
+      (Foas.And
+         (Foas.Cmp GreaterThan (PL.Var "result") (PL.Lit 0))
+         (Foas.Cmp GreaterThan (PL.Var "result") (PL.Var "x"))).
 
-
-
+  (* the verification condition generated for succ_contract:
+     forall x, x >= 0 -> x + 1 > 0 /\ x + 1 > x *)
   Compute vcg.vc_foas succ_contract.
 
+  (* the verification condition holds *)
   Example succ_vc : Foas.semant (vcg.vc_foas succ_contract).
   Proof.
-    change (vcg.vc_foas succ_contract) with
-      (Foas.Forall "x" (Foas.Implies Foas.T
-         (Foas.Cmp GreaterThan (PL.Add (PL.Var "x") (PL.Lit 1)) (PL.Var "x")))).
-    unfold Foas.semant; cbn. intros arg _.
-    rewrite lookup_insert_eq. cbn. lia.
+  let vc := eval vm_compute in (vcg.vc_foas succ_contract) in
+change (Foas.semant vc).
+    unfold Foas.semant; cbn. intros arg Hpre;
+    rewrite !lookup_insert_eq in *; cbn in *.
+     lia.
   Qed.
 
 

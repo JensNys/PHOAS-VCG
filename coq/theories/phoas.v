@@ -42,30 +42,30 @@ Inductive prop (A : Set) : Set :=
 
 
   (* the operations of the language that the VC generator needs on logic variables *)
-  Class LogicVariable (V: Set) :=
+  Class LogicalValue (V: Set) :=
   {
   lit : PL.Value -> V;
   add : V -> V -> V
   }.
 
   (* comparison of logic variables; only needed to give a semantics to PHOAS propositions *)
-  Class LogicComparison (V: Set) :=
+  Class LogicalComparison (V: Set) :=
   {
   cmp : Relop -> V -> V -> Prop
   }.
 
-  #[global] Instance valueLogicVariable : LogicVariable (PL.Value) :=
+  #[global] Instance valueLogicalValue : LogicalValue (PL.Value) :=
   {
   lit := id;
   add := Z.add
   }.
 
-  #[global] Instance valueLogicComparison : LogicComparison (PL.Value) :=
+  #[global] Instance valueLogicalComparison : LogicalComparison (PL.Value) :=
   {
   cmp := semant_Relop
   }.
 
-  Fixpoint interp_to_va_default (V : Set) (VA: LogicVariable V) (store:stringmap V) (e : PL.Exp)  : V :=
+  Fixpoint interp_to_va_default (V : Set) (VA: LogicalValue V) (store:stringmap V) (e : PL.Exp)  : V :=
     match e with
       |PL.Lit n => lit n
       
@@ -77,7 +77,7 @@ Inductive prop (A : Set) : Set :=
       | PL.Add l r=> add (interp_to_va_default VA store l) (interp_to_va_default VA store r)
     end.
     
-    Fixpoint interp_to_va_crash (V : Set) (VA: LogicVariable V) (store:stringmap V) (e : PL.Exp) : option V :=
+    Fixpoint interp_to_va_crash (V : Set) (VA: LogicalValue V) (store:stringmap V) (e : PL.Exp) : option V :=
     match e with
     | PL.Lit n => Some (lit n)
     | PL.Var x => lookup x store
@@ -92,7 +92,7 @@ Inductive prop (A : Set) : Set :=
         end
     end.
 
-  #[global] Instance expLogicVariable : LogicVariable PL.Exp :=
+  #[global] Instance expLogicalValue : LogicalValue PL.Exp :=
   {
   lit := PL.Lit;
   add := PL.Add
@@ -101,13 +101,13 @@ Inductive prop (A : Set) : Set :=
 
 
 
-  Definition phoas_example {V : Set} `{Phoas.LogicVariable V} : Phoas.prop V :=
+  Definition phoas_example {V : Set} `{Phoas.LogicalValue V} : Phoas.prop V :=
   Forall (fun x => Cmp SmallerThanEqual x (add x (lit 1%Z))).
   
   (* The semantics of a PHOAS proposition over any type of logic variables V:
      a quantifier ranges over values, which are injected into V with [lit],
-     and comparisons use [cmp] of the [LogicComparison] instance. *)
-  Fixpoint semant {V : Set} {VA : Phoas.LogicVariable V} {VC : Phoas.LogicComparison V}
+     and comparisons use [cmp] of the [LogicalComparison] instance. *)
+  Fixpoint semant {V : Set} {VA : Phoas.LogicalValue V} {VC : Phoas.LogicalComparison V}
     (p : Phoas.prop V) : Prop :=
     match p with
     | Phoas.T _ => True
@@ -123,7 +123,7 @@ Inductive prop (A : Set) : Set :=
   
 
   
-    Fixpoint foas_to_phoas (V:Set) (VA: Phoas.LogicVariable V) (store : stringmap V) (foasprop : Foas.prop)  : prop V :=
+    Fixpoint foas_to_phoas (V:Set) (VA: Phoas.LogicalValue V) (store : stringmap V) (foasprop : Foas.prop)  : prop V :=
     match foasprop with
     |Foas.T => T V
     |Foas.F => F V
@@ -145,7 +145,7 @@ Inductive prop (A : Set) : Set :=
   Definition bind (A B:Set) (m : R A) (k : A->R B) : R B :=
      fun r => k (m r) r.
   
-  #[global] Instance R_logicVariable : Phoas.LogicVariable (R PL.Exp) :=
+  #[global] Instance R_logicVariable : Phoas.LogicalValue (R PL.Exp) :=
     {
     lit i:= ret (PL.Lit i);
     add x y := bind x (fun v1 =>

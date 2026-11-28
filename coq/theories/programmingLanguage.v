@@ -40,11 +40,12 @@ Definition semant_Relop (r:Relop) : Z->Z->Prop :=
 (* Defines the syntax and semantics for the object language. The semantics is given both by a big step semantics relation and an interpreter.*)
 Module PL.
 Definition Value := Z.
-(*Definition eval_store := listmap.string_map value.*)
 Inductive Exp : Set :=
-  | Lit (n : Z)
+  | Lit (n : Value)
   | Var (x : string)
   | Add (e1 e2 : Exp).
+(* Value is an alias for Z, so read number literals in Lit as Z *)
+Arguments Lit _%_Z.
 Inductive Stm : Set :=
   | Expr (e : Exp)
   | Let (var:string) (e : Exp) (body:Stm).

@@ -121,7 +121,7 @@ End Props.
 (* ------------------------------------------------------------------ *)
 
 (* the operations of a logic variable preserve well-formedness *)
-Class WfLogicVariable {World V : Set} (LV : Phoas.LogicVariable V) (wf_V : WF World V) := {
+Class WfLogicalValue {World V : Set} (LV : Phoas.LogicalValue V) (wf_V : WF World V) := {
   wf_lit : forall w n, wf_V w (LV.(Phoas.lit) n);
   wf_add : forall w a b, wf_V w a -> wf_V w b -> wf_V w (LV.(Phoas.add) a b)
 }.
@@ -148,19 +148,19 @@ Definition WfReader : WF stringset (Phoas.R PL.Exp) :=
   fun Γ m => forall Γ', Γ ⊆ Γ' -> WfExp Γ' (m Γ').
 
 Lemma wf_lit_exp (Γ : stringset) (n : PL.Value) :
-  WfExp Γ (Phoas.expLogicVariable.(Phoas.lit) n).
+  WfExp Γ (Phoas.expLogicalValue.(Phoas.lit) n).
 Proof.
   constructor.
 Qed.
 
 Lemma wf_add_exp (Γ : stringset) (a b : PL.Exp) :
-  WfExp Γ a -> WfExp Γ b -> WfExp Γ (Phoas.expLogicVariable.(Phoas.add) a b).
+  WfExp Γ a -> WfExp Γ b -> WfExp Γ (Phoas.expLogicalValue.(Phoas.add) a b).
 Proof.
   intros Ha Hb.
   constructor; assumption.
 Qed.
 
-#[export] Instance wf_lv_exp : WfLogicVariable Phoas.expLogicVariable WfExp := {
+#[export] Instance wf_lv_exp : WfLogicalValue Phoas.expLogicalValue WfExp := {
   wf_lit := wf_lit_exp;
   wf_add := wf_add_exp
 }.
@@ -193,7 +193,7 @@ Proof.
   constructor; [apply Ha | apply Hb]; exact Hsub.
 Qed.
 
-#[export] Instance wf_lv_reader : WfLogicVariable Phoas.R_logicVariable WfReader := {
+#[export] Instance wf_lv_reader : WfLogicalValue Phoas.R_logicVariable WfReader := {
   wf_lit := wf_lit_reader;
   wf_add := wf_add_reader
 }.
@@ -249,8 +249,8 @@ End Foas_wf.
 
 Section Vcg.
   Variable (World : Set) (acc : relation World) (Hpreorder : PreOrder acc).
-  Variable (V : Set) (wf_V : WF World V) (LV : Phoas.LogicVariable V).
-  Variable (HLV : WfLogicVariable LV wf_V) (Hweaken : WfWeakening acc wf_V).
+  Variable (V : Set) (wf_V : WF World V) (LV : Phoas.LogicalValue V).
+  Variable (HLV : WfLogicalValue LV wf_V) (Hweaken : WfWeakening acc wf_V).
 
   (* worlds only grow: [acc] is reflexive and transitive *)
   #[local] Hint Extern 1 (acc _ _) => reflexivity : core.

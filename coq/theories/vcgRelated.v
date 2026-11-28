@@ -124,7 +124,7 @@ End Props.
 (* ------------------------------------------------------------------ *)
 
 (* the operations of logic variables preserve relatedness *)
-Class RelLogicVariable {World V1 V2 : Set} (LV1 : Phoas.LogicVariable V1) (LV2 : Phoas.LogicVariable V2)
+Class RelLogicalValue {World V1 V2 : Set} (LV1 : Phoas.LogicalValue V1) (LV2 : Phoas.LogicalValue V2)
   (rel_V : Related World V1 V2) := {
   rel_lit : forall w n, rel_V w (LV1.(Phoas.lit) n) (LV2.(Phoas.lit) n);
   rel_add : forall w a1 a2 b1 b2, rel_V w a1 a2 -> rel_V w b1 b2 ->
@@ -158,20 +158,20 @@ Definition RelReader : Related (stringmap PL.Value) PL.Value (Phoas.R PL.Exp) :=
   fun Γ v m => forall Γ', Γ ⊆ Γ' -> RelExp Γ' v (m (dom Γ')).
 
 Lemma rel_lit_exp (Γ : stringmap PL.Value) (n : PL.Value) :
-  RelExp Γ (Phoas.valueLogicVariable.(Phoas.lit) n) (Phoas.expLogicVariable.(Phoas.lit) n).
+  RelExp Γ (Phoas.valueLogicalValue.(Phoas.lit) n) (Phoas.expLogicalValue.(Phoas.lit) n).
 Proof.
   constructor.
 Qed.
 
 Lemma rel_add_exp (Γ : stringmap PL.Value) (a1 : PL.Value) (a2 : PL.Exp) (b1 : PL.Value) (b2 : PL.Exp) :
   RelExp Γ a1 a2 -> RelExp Γ b1 b2 ->
-  RelExp Γ (Phoas.valueLogicVariable.(Phoas.add) a1 b1) (Phoas.expLogicVariable.(Phoas.add) a2 b2).
+  RelExp Γ (Phoas.valueLogicalValue.(Phoas.add) a1 b1) (Phoas.expLogicalValue.(Phoas.add) a2 b2).
 Proof.
   intros Ha Hb.
   constructor; assumption.
 Qed.
 
-#[export] Instance rel_lv_exp : RelLogicVariable Phoas.valueLogicVariable Phoas.expLogicVariable RelExp := {
+#[export] Instance rel_lv_exp : RelLogicalValue Phoas.valueLogicalValue Phoas.expLogicalValue RelExp := {
   rel_lit := rel_lit_exp;
   rel_add := rel_add_exp
 }.
@@ -192,7 +192,7 @@ Qed.
 }.
 
 Lemma rel_lit_reader (Γ : stringmap PL.Value) (n : PL.Value) :
-  RelReader Γ (Phoas.valueLogicVariable.(Phoas.lit) n) (Phoas.R_logicVariable.(Phoas.lit) n).
+  RelReader Γ (Phoas.valueLogicalValue.(Phoas.lit) n) (Phoas.R_logicVariable.(Phoas.lit) n).
 Proof.
   intros Γ' Hsub.
   constructor.
@@ -200,13 +200,13 @@ Qed.
 
 Lemma rel_add_reader (Γ : stringmap PL.Value) (a1 : PL.Value) (a2 : Phoas.R PL.Exp) (b1 : PL.Value) (b2 : Phoas.R PL.Exp) :
   RelReader Γ a1 a2 -> RelReader Γ b1 b2 ->
-  RelReader Γ (Phoas.valueLogicVariable.(Phoas.add) a1 b1) (Phoas.R_logicVariable.(Phoas.add) a2 b2).
+  RelReader Γ (Phoas.valueLogicalValue.(Phoas.add) a1 b1) (Phoas.R_logicVariable.(Phoas.add) a2 b2).
 Proof.
   intros Ha Hb Γ' Hsub.
   constructor; [apply Ha | apply Hb]; exact Hsub.
 Qed.
 
-#[export] Instance rel_lv_reader : RelLogicVariable Phoas.valueLogicVariable Phoas.R_logicVariable RelReader := {
+#[export] Instance rel_lv_reader : RelLogicalValue Phoas.valueLogicalValue Phoas.R_logicVariable RelReader := {
   rel_lit := rel_lit_reader;
   rel_add := rel_add_reader
 }.
@@ -261,8 +261,8 @@ Inductive RelHoasFoas : Related (stringmap PL.Value) Hoas.prop Foas.prop :=
 Section Vcg.
   Variable (World : Set) (acc : relation World) (Hpreorder : PreOrder acc).
   Variable (V1 V2 : Set) (rel_V : Related World V1 V2)
-           (LV1 : Phoas.LogicVariable V1) (LV2 : Phoas.LogicVariable V2).
-  Variable (HLV : RelLogicVariable LV1 LV2 rel_V) (Hweaken : RelWeakening acc rel_V).
+           (LV1 : Phoas.LogicalValue V1) (LV2 : Phoas.LogicalValue V2).
+  Variable (HLV : RelLogicalValue LV1 LV2 rel_V) (Hweaken : RelWeakening acc rel_V).
 
   (* worlds only grow: [acc] is reflexive and transitive *)
   #[local] Hint Extern 1 (acc _ _) => reflexivity : core.

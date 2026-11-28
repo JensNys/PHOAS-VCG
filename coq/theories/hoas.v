@@ -66,9 +66,9 @@ Inductive prop : Set :=
     match c with
     | Foas.MkContract forallVar pre prog arg result post =>
         ForallC (fun v =>
-          HoareTriple (phoas_to_hoas (Phoas.foas_to_phoas Phoas.valueLogicVariable {[ forallVar := v ]} pre))
+          HoareTriple (phoas_to_hoas (Phoas.foas_to_phoas Phoas.valueLogicalValue {[ forallVar := v ]} pre))
             prog v
-            (fun r => phoas_to_hoas (Phoas.foas_to_phoas Phoas.valueLogicVariable ({[ forallVar := v ]} ∪ {[ result := r ]}) post)))
+            (fun r => phoas_to_hoas (Phoas.foas_to_phoas Phoas.valueLogicalValue ({[ forallVar := v ]} ∪ {[ result := r ]}) post)))
     end.
 
 

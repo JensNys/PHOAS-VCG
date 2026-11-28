@@ -97,7 +97,7 @@ Qed.
 
 Lemma rel_exp_interp_to_va_default (store : stringmap PL.Value) (e : PL.Exp)
   (He : WfExp (dom store) e) :
-  RelExp store (Phoas.interp_to_va_default Phoas.valueLogicVariable store e) e.
+  RelExp store (Phoas.interp_to_va_default Phoas.valueLogicalValue store e) e.
 Proof.
   induction He; simpl.
   - constructor.
@@ -110,7 +110,7 @@ Qed.
 
 Lemma rel_foas_to_hoas (store : stringmap PL.Value) (p : Foas.prop) :
   Foas_wf.WfProp (dom store) p ->
-  RelHoasFoas store (Hoas.phoas_to_hoas (Phoas.foas_to_phoas Phoas.valueLogicVariable store p)) p.
+  RelHoasFoas store (Hoas.phoas_to_hoas (Phoas.foas_to_phoas Phoas.valueLogicalValue store p)) p.
 Proof.
   revert store.
   induction p; intros store Hp; simpl; constructor; inversion Hp; subst.
