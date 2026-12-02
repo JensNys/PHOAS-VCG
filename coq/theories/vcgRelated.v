@@ -322,7 +322,7 @@ Section Vcg.
   Lemma rel_interp_to_va_default (e : PL.Exp) (w : World)
     (store1 : stringmap V1) (store2 : stringmap V2)
     (Hstore : RelStore rel_V w store1 store2) :
-    rel_V w (Phoas.interp_to_va_default LV1 store1 e) (Phoas.interp_to_va_default LV2 store2 e).
+    rel_V w (Phoas.interp_to_va_default LV1 e store1) (Phoas.interp_to_va_default LV2 e store2).
   Proof using HLV LV1 LV2 V1 V2 World rel_V.
     induction e; simpl.
     - apply rel_lit.
@@ -334,7 +334,7 @@ Section Vcg.
   Lemma rel_interp_to_va_crash (e : PL.Exp) (w : World)
     (store1 : stringmap V1) (store2 : stringmap V2)
     (Hstore : RelStore rel_V w store1 store2) :
-    RelOption rel_V w (Phoas.interp_to_va_crash LV1 store1 e) (Phoas.interp_to_va_crash LV2 store2 e).
+    RelOption rel_V w (Phoas.interp_to_va_crash LV1 e store1) (Phoas.interp_to_va_crash LV2 e store2).
   Proof using HLV LV1 LV2 V1 V2 World rel_V.
     induction e; simpl.
     - constructor. apply rel_lit.
@@ -347,7 +347,7 @@ Section Vcg.
   Lemma rel_foas_to_phoas (p : Foas.prop) (w : World)
     (store1 : stringmap V1) (store2 : stringmap V2)
     (Hstore : RelStore rel_V w store1 store2) :
-    RelProp acc rel_V w (Phoas.foas_to_phoas LV1 store1 p) (Phoas.foas_to_phoas LV2 store2 p).
+    RelProp acc rel_V w (Phoas.foas_to_phoas LV1 p store1) (Phoas.foas_to_phoas LV2 p store2).
   Proof using HLV Hweaken LV1 LV2 V1 V2 World acc rel_V.
     revert w store1 store2 Hstore.
     induction p; intros w store1 store2 Hstore; simpl.

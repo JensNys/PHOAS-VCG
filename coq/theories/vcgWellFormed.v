@@ -306,7 +306,7 @@ Section Vcg.
 
   Lemma wf_interp_to_va_default (e : PL.Exp) (w : World) (store : stringmap V)
     (Hstore : WfStore wf_V w store) :
-    wf_V w (Phoas.interp_to_va_default LV store e).
+    wf_V w (Phoas.interp_to_va_default LV e store).
   Proof using HLV LV V World wf_V.
     induction e; simpl.
     - apply wf_lit.
@@ -317,7 +317,7 @@ Section Vcg.
 
   Lemma wf_interp_to_va_crash (e : PL.Exp) (w : World) (store : stringmap V)
     (Hstore : WfStore wf_V w store) :
-    WfOption wf_V w (Phoas.interp_to_va_crash LV store e).
+    WfOption wf_V w (Phoas.interp_to_va_crash LV e store).
   Proof using HLV LV V World wf_V.
     induction e; simpl.
     - constructor. apply wf_lit.
@@ -329,7 +329,7 @@ Section Vcg.
 
   Lemma wf_foas_to_phoas (p : Foas.prop) (w : World) (store : stringmap V)
     (Hstore : WfStore wf_V w store) :
-    WfProp acc wf_V w (Phoas.foas_to_phoas LV store p).
+    WfProp acc wf_V w (Phoas.foas_to_phoas LV p store).
   Proof using HLV Hweaken LV V World acc wf_V.
     revert w store Hstore.
     induction p; intros w store Hstore; simpl.

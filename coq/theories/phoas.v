@@ -65,7 +65,7 @@ Inductive prop (A : Set) : Set :=
   cmp := semant_Relop
   }.
 
-  Fixpoint interp_to_va_default (V : Set) (VA: LogicalValue V) (store:stringmap V) (e : PL.Exp)  : V :=
+  Fixpoint interp_to_va_default (V : Set) (VA: LogicalValue V) (e : PL.Exp) (store:stringmap V)  : V :=
     match e with
       |PL.Lit n => lit n
       
@@ -74,18 +74,18 @@ Inductive prop (A : Set) : Set :=
                                           | Some v => v
                                        end
 
-      | PL.Add l r=> add (interp_to_va_default VA store l) (interp_to_va_default VA store r)
+      | PL.Add l r=> add (interp_to_va_default VA l store) (interp_to_va_default VA r store)
     end.
     
-    Fixpoint interp_to_va_crash (V : Set) (VA: LogicalValue V) (store:stringmap V) (e : PL.Exp) : option V :=
+    Fixpoint interp_to_va_crash (V : Set) (VA: LogicalValue V) (e : PL.Exp) (store:stringmap V) : option V :=
     match e with
     | PL.Lit n => Some (lit n)
     | PL.Var x => lookup x store
     | PL.Add l r =>
-        match interp_to_va_crash VA store l with
+        match interp_to_va_crash VA l store with
         | None => None
         | Some lv =>
-            match interp_to_va_crash VA store r with
+            match interp_to_va_crash VA r store with
             | None => None
             | Some rv => Some (add lv rv)
             end
@@ -123,18 +123,18 @@ Inductive prop (A : Set) : Set :=
   
 
   
-    Fixpoint foas_to_phoas (V:Set) (VA: Phoas.LogicalValue V) (store : stringmap V) (foasprop : Foas.prop)  : prop V :=
+    Fixpoint foas_to_phoas (V:Set) (VA: Phoas.LogicalValue V) (foasprop : Foas.prop) (store : stringmap V)  : prop V :=
     match foasprop with
     |Foas.T => T V
     |Foas.F => F V
-    |Foas.Implies H1 H2 => Implies (foas_to_phoas VA store H1) (foas_to_phoas VA store H2)
-    |Foas.And H1 H2=> And (foas_to_phoas VA store H1) (foas_to_phoas VA store H2)
-    |Foas.Or H1 H2=> Or (foas_to_phoas VA store H1) (foas_to_phoas VA store H2)
+    |Foas.Implies H1 H2 => Implies (foas_to_phoas VA H1 store) (foas_to_phoas VA H2 store)
+    |Foas.And H1 H2=> And (foas_to_phoas VA H1 store) (foas_to_phoas VA H2 store)
+    |Foas.Or H1 H2=> Or (foas_to_phoas VA H1 store) (foas_to_phoas VA H2 store)
     |@Foas.Forall x body  => 
-        Forall (fun arg => @foas_to_phoas V VA (insert x arg store) body)
+        Forall (fun arg => @foas_to_phoas V VA body (insert x arg store))
     |@Foas.Exists x body  =>
-        Exists (fun arg => @foas_to_phoas V VA (insert x arg store) body)
-    |Foas.Cmp cmp l r => Cmp cmp (Phoas.interp_to_va_default VA store l) (Phoas.interp_to_va_default VA store r)
+        Exists (fun arg => @foas_to_phoas V VA body (insert x arg store))
+    |Foas.Cmp cmp l r => Cmp cmp (Phoas.interp_to_va_default VA l store) (Phoas.interp_to_va_default VA r store)
     end. 
      
      Check foas_to_phoas.
@@ -184,7 +184,7 @@ Inductive prop (A : Set) : Set :=
 
   
 
-     Definition exampleInverse : phoas_to_foas ∅ (@foas_to_phoas (R PL.Exp) R_logicVariable (empty : stringmap (R PL.Exp)) example ) = example.
+     Definition exampleInverse : phoas_to_foas ∅ (@foas_to_phoas (R PL.Exp) R_logicVariable example (empty : stringmap (R PL.Exp)) ) = example.
      Proof.
      
      vm_compute. reflexivity.  

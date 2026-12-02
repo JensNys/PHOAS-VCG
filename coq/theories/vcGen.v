@@ -87,9 +87,9 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
       Phoas.Forall (fun v =>
         match prog with
         | PL.Fun functionName param body =>
-            Phoas.Implies (Phoas.foas_to_phoas VA {[ forallVar := v ]} pre)
+            Phoas.Implies (Phoas.foas_to_phoas VA pre {[ forallVar := v ]})
               (wp VA body
-                 (ignore_map (fun r => Phoas.foas_to_phoas VA ({[ forallVar := v ]} ∪ {[ result := r ]}) post))
+                 (ignore_map (fun r => Phoas.foas_to_phoas VA post ({[ forallVar := v ]} ∪ {[ result := r ]})))
                  {[ param := v ]})
         end)
   end.
