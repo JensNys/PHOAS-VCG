@@ -11,3 +11,4 @@ _build/
 Makefile.coq
 Makefile.coq.conf
 .Makefile.coq.d
+.envrc.local
