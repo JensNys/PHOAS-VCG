@@ -27,7 +27,7 @@ From Phoas Require Import programmingLanguage foas phoas hoas vcGen vcgWellForme
    the relations to prove the generator sound.
 
    Naming conventions:
-   - relations of type [Related World X1 X2] (and their type classes) are
+   - relations of type [Rel World X1 X2] (and their type classes) are
      CamelCase and start with [Rel];
    - lemmas are snake_case and start with [rel_], followed by the name of the
      function they are about (e.g. [rel_lookupWstore] is about [lookupWstore]);
@@ -40,10 +40,10 @@ From Phoas Require Import programmingLanguage foas phoas hoas vcGen vcgWellForme
 (* ================================================================== *)
 
 (* A relation between [X1] and [X2], indexed by worlds. *)
-Definition Related (World : Set) (X1 X2 : Set) := World -> X1 -> X2 -> Prop.
+Definition Rel (World : Set) (X1 X2 : Set) := World -> X1 -> X2 -> Prop.
 
 (* Related values stay related when moving to a larger world. *)
-Class RelWeakening {World X1 X2 : Set} (acc : relation World) (rel_X : Related World X1 X2) := {
+Class RelWeakening {World X1 X2 : Set} (acc : relation World) (rel_X : Rel World X1 X2) := {
   rel_weaken : forall (w w' : World) (x1 : X1) (x2 : X2), acc w w' -> rel_X w x1 x2 -> rel_X w' x1 x2
 }.
 
@@ -51,22 +51,22 @@ Section Kripke.
   Context {World : Set} (acc : relation World).
 
   (* functions map related arguments to related results *)
-  Definition RelFunc {A1 A2 B1 B2 : Set} (rel_A : Related World A1 A2) (rel_B : Related World B1 B2) :
-    Related World (A1 -> B1) (A2 -> B2) :=
+  Definition RelFunc {A1 A2 B1 B2 : Set} (rel_A : Rel World A1 A2) (rel_B : Rel World B1 B2) :
+    Rel World (A1 -> B1) (A2 -> B2) :=
     fun w f1 f2 => forall (a1 : A1) (a2 : A2), rel_A w a1 a2 -> rel_B w (f1 a1) (f2 a2).
 
   (* related in every larger world *)
-  Definition RelBox {A1 A2 : Set} (rel_A : Related World A1 A2) : Related World A1 A2 :=
+  Definition RelBox {A1 A2 : Set} (rel_A : Rel World A1 A2) : Rel World A1 A2 :=
     fun w a1 a2 => forall w', acc w w' -> rel_A w' a1 a2.
 
-  Definition RelUnit : Related World unit unit :=
+  Definition RelUnit : Rel World unit unit :=
     fun w u1 u2 => True.
 
-  Inductive RelOption {A1 A2 : Set} (rel_A : Related World A1 A2) (w : World) : option A1 -> option A2 -> Prop :=
+  Inductive RelOption {A1 A2 : Set} (rel_A : Rel World A1 A2) (w : World) : option A1 -> option A2 -> Prop :=
     | RelNone : RelOption rel_A w None None
     | RelSome (a1 : A1) (a2 : A2) : rel_A w a1 a2 -> RelOption rel_A w (Some a1) (Some a2).
 
-  Lemma rel_option_weaken {A1 A2 : Set} (rel_A : Related World A1 A2) (Hweaken : RelWeakening acc rel_A)
+  Lemma rel_option_weaken {A1 A2 : Set} (rel_A : Rel World A1 A2) (Hweaken : RelWeakening acc rel_A)
     (w w' : World) (o1 : option A1) (o2 : option A2) :
     acc w w' -> RelOption rel_A w o1 o2 -> RelOption rel_A w' o1 o2.
   Proof.
@@ -91,7 +91,7 @@ Local Open Scope rel_scope.
 
 Section Props.
   Context {World : Set} (acc : relation World).
-  Variable (A1 A2 : Set) (rel_A : Related World A1 A2).
+  Variable (A1 A2 : Set) (rel_A : Rel World A1 A2).
 
   Inductive RelProp (w : World) : Phoas.prop A1 -> Phoas.prop A2 -> Prop :=
     | RelT : RelProp w (Phoas.T A1) (Phoas.T A2)
@@ -125,15 +125,15 @@ End Props.
 
 (* the operations of logic variables preserve relatedness *)
 Class RelLogicalValue {World V1 V2 : Set} (LV1 : Phoas.LogicalValue V1) (LV2 : Phoas.LogicalValue V2)
-  (rel_V : Related World V1 V2) := {
+  (rel_V : Rel World V1 V2) := {
   rel_lit : forall w n, rel_V w (LV1.(Phoas.lit) n) (LV2.(Phoas.lit) n);
   rel_add : forall w a1 a2 b1 b2, rel_V w a1 a2 -> rel_V w b1 b2 ->
             rel_V w (LV1.(Phoas.add) a1 b1) (LV2.(Phoas.add) a2 b2)
 }.
 
 (* every variable is bound in both stores or in neither, to related values *)
-Definition RelStore {World V1 V2 : Set} (rel_V : Related World V1 V2) :
-  Related World (stringmap V1) (stringmap V2) :=
+Definition RelStore {World V1 V2 : Set} (rel_V : Rel World V1 V2) :
+  Rel World (stringmap V1) (stringmap V2) :=
   fun w store1 store2 => forall x, RelOption rel_V w (store1 !! x) (store2 !! x).
 
 
@@ -154,7 +154,7 @@ Inductive RelExp (Γ : stringmap PL.Value) : PL.Value -> PL.Exp -> Prop :=
 (* Relating values to readers [R PL.Exp]: in every larger store, the reader,
    run in the scope of that store, gives an expression related to the value.
    Quantifying over larger stores makes [RelReader] closed under weakening. *)
-Definition RelReader : Related (stringmap PL.Value) PL.Value (Phoas.R PL.Exp) :=
+Definition RelReader : Rel (stringmap PL.Value) PL.Value (Phoas.R PL.Exp) :=
   fun Γ v m => forall Γ', Γ ⊆ Γ' -> RelExp Γ' v (m (dom Γ')).
 
 Lemma rel_lit_exp (Γ : stringmap PL.Value) (n : PL.Value) :
@@ -230,7 +230,7 @@ Qed.
 (* ------------------------------------------------------------------ *)
 
 (* a HOAS and a FOAS proposition that say the same thing in store Γ *)
-Inductive RelHoasFoas : Related (stringmap PL.Value) Hoas.prop Foas.prop :=
+Inductive RelHoasFoas : Rel (stringmap PL.Value) Hoas.prop Foas.prop :=
   | RhfT Γ : RelHoasFoas Γ Hoas.T Foas.T
   | RhfF Γ : RelHoasFoas Γ Hoas.F Foas.F
   | RhfImplies Γ l1 r1 l2 r2 :
@@ -260,7 +260,7 @@ Inductive RelHoasFoas : Related (stringmap PL.Value) Hoas.prop Foas.prop :=
 
 Section Vcg.
   Variable (World : Set) (acc : relation World) (Hpreorder : PreOrder acc).
-  Variable (V1 V2 : Set) (rel_V : Related World V1 V2)
+  Variable (V1 V2 : Set) (rel_V : Rel World V1 V2)
            (LV1 : Phoas.LogicalValue V1) (LV2 : Phoas.LogicalValue V2).
   Variable (HLV : RelLogicalValue LV1 LV2 rel_V) (Hweaken : RelWeakening acc rel_V).
 
@@ -373,19 +373,19 @@ Section Vcg.
 
   (* the store monad *)
 
-  Definition RelPost {A1 A2 : Set} (rel_A : Related World A1 A2) :
-    Related World (A1 -> stringmap V1 -> Phoas.prop V1) (A2 -> stringmap V2 -> Phoas.prop V2) :=
+  Definition RelPost {A1 A2 : Set} (rel_A : Rel World A1 A2) :
+    Rel World (A1 -> stringmap V1 -> Phoas.prop V1) (A2 -> stringmap V2 -> Phoas.prop V2) :=
     rel_A ↣ RelStore rel_V ↣ RelProp acc rel_V.
 
-  Definition RelWstore {A1 A2 : Set} (rel_A : Related World A1 A2) :
-    Related World (vcg.Wstore V1 A1) (vcg.Wstore V2 A2) :=
+  Definition RelWstore {A1 A2 : Set} (rel_A : Rel World A1 A2) :
+    Rel World (vcg.Wstore V1 A1) (vcg.Wstore V2 A2) :=
     (□ (RelPost rel_A)) ↣ RelStore rel_V ↣ RelProp acc rel_V.
 
-  Definition RelLift {A1 A2 B1 B2 : Set} (rel_A : Related World A1 A2) (rel_B : Related World B1 B2) :
-    Related World (A1 -> vcg.Wstore V1 B1) (A2 -> vcg.Wstore V2 B2) :=
+  Definition RelLift {A1 A2 B1 B2 : Set} (rel_A : Rel World A1 A2) (rel_B : Rel World B1 B2) :
+    Rel World (A1 -> vcg.Wstore V1 B1) (A2 -> vcg.Wstore V2 B2) :=
     rel_A ↣ RelWstore rel_B.
 
-  Lemma rel_ret {A1 A2 : Set} (rel_A : Related World A1 A2) (w : World)
+  Lemma rel_ret {A1 A2 : Set} (rel_A : Rel World A1 A2) (w : World)
     (a1 : A1) (a2 : A2) (Ha : rel_A w a1 a2) :
     RelWstore rel_A w (vcg.ret a1) (vcg.ret a2).
   Proof using Hpreorder V1 V2 World acc rel_V.
@@ -393,7 +393,7 @@ Section Vcg.
     eapply Hpost; eauto.
   Qed.
 
-  Lemma rel_bind {A1 A2 B1 B2 : Set} (rel_A : Related World A1 A2) (rel_B : Related World B1 B2) (w : World)
+  Lemma rel_bind {A1 A2 B1 B2 : Set} (rel_A : Rel World A1 A2) (rel_B : Rel World B1 B2) (w : World)
     (m1 : vcg.Wstore V1 A1) (m2 : vcg.Wstore V2 A2)
     (k1 : A1 -> vcg.Wstore V1 B1) (k2 : A2 -> vcg.Wstore V2 B2)
     (Hm : RelWstore rel_A w m1 m2) (Hk : (□ (RelLift rel_A rel_B)) w k1 k2) :
