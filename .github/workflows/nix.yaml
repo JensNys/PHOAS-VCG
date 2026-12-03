@@ -11,6 +11,10 @@ jobs:
       github.event.pull_request.head.repo.full_name != github.repository
     name: ${{ matrix.rocq }}
     runs-on: [ubuntu-latest]
+    # For purging old caches.
+    permissions:
+      actions: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -18,10 +22,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: cachix/install-nix-action@v31
-      # Pull-only: katamaran uses the same nixpkgs pin.
-      - uses: cachix/cachix-action@v17
+      # Hydra doesn't build stdlib/stdpp for every Rocq version; keep them in
+      # the GitHub cache. The key changes only with the Nix files.
+      - uses: nix-community/cache-nix-action@v7
         with:
-          name: katamaran
-          skipPush: true
+          primary-key: nix-${{ matrix.rocq }}-${{ hashFiles('flake.lock', '**/*.nix') }}
+          restore-prefixes-first-match: nix-${{ matrix.rocq }}-
+          gc-max-store-size-linux: 1G
+          purge: true
+          purge-prefixes: nix-${{ matrix.rocq }}-
+          purge-created: 0
+          purge-primary-key: never
       - name: Build package
         run: nix build -L '.#${{ matrix.rocq }}'
