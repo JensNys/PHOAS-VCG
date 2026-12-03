@@ -43,32 +43,32 @@ From Phoas Require Import programmingLanguage foas phoas hoas vcGen vcgWellForme
 Definition Rel (World : Set) (X1 X2 : Set) := World -> X1 -> X2 -> Prop.
 
 (* Related values stay related when moving to a larger world. *)
-Class RelWeakening {World X1 X2 : Set} (acc : relation World) (rel_X : Rel World X1 X2) := {
-  rel_weaken : forall (w w' : World) (x1 : X1) (x2 : X2), acc w w' -> rel_X w x1 x2 -> rel_X w' x1 x2
+Class RelWeakening {World X1 X2 : Set} (acc : relation World) (RX : Rel World X1 X2) := {
+  rel_weaken : forall (w w' : World) (x1 : X1) (x2 : X2), acc w w' -> RX w x1 x2 -> RX w' x1 x2
 }.
 
 Section Kripke.
   Context {World : Set} (acc : relation World).
 
   (* functions map related arguments to related results *)
-  Definition RelFunc {A1 A2 B1 B2 : Set} (rel_A : Rel World A1 A2) (rel_B : Rel World B1 B2) :
+  Definition RelFunc {A1 A2 B1 B2 : Set} (RA : Rel World A1 A2) (RB : Rel World B1 B2) :
     Rel World (A1 -> B1) (A2 -> B2) :=
-    fun w f1 f2 => forall (a1 : A1) (a2 : A2), rel_A w a1 a2 -> rel_B w (f1 a1) (f2 a2).
+    fun w f1 f2 => forall (a1 : A1) (a2 : A2), RA w a1 a2 -> RB w (f1 a1) (f2 a2).
 
   (* related in every larger world *)
-  Definition RelBox {A1 A2 : Set} (rel_A : Rel World A1 A2) : Rel World A1 A2 :=
-    fun w a1 a2 => forall w', acc w w' -> rel_A w' a1 a2.
+  Definition RelBox {A1 A2 : Set} (RA : Rel World A1 A2) : Rel World A1 A2 :=
+    fun w a1 a2 => forall w', acc w w' -> RA w' a1 a2.
 
   Definition RelUnit : Rel World unit unit :=
     fun w u1 u2 => True.
 
-  Inductive RelOption {A1 A2 : Set} (rel_A : Rel World A1 A2) (w : World) : option A1 -> option A2 -> Prop :=
-    | RelNone : RelOption rel_A w None None
-    | RelSome (a1 : A1) (a2 : A2) : rel_A w a1 a2 -> RelOption rel_A w (Some a1) (Some a2).
+  Inductive RelOption {A1 A2 : Set} (RA : Rel World A1 A2) (w : World) : option A1 -> option A2 -> Prop :=
+    | RelNone : RelOption RA w None None
+    | RelSome (a1 : A1) (a2 : A2) : RA w a1 a2 -> RelOption RA w (Some a1) (Some a2).
 
-  Lemma rel_option_weaken {A1 A2 : Set} (rel_A : Rel World A1 A2) (Hweaken : RelWeakening acc rel_A)
+  Lemma rel_option_weaken {A1 A2 : Set} (RA : Rel World A1 A2) (Hweaken : RelWeakening acc RA)
     (w w' : World) (o1 : option A1) (o2 : option A2) :
-    acc w w' -> RelOption rel_A w o1 o2 -> RelOption rel_A w' o1 o2.
+    acc w w' -> RelOption RA w o1 o2 -> RelOption RA w' o1 o2.
   Proof.
     intros Hacc Ho.
     destruct Ho; constructor.
@@ -91,7 +91,7 @@ Local Open Scope rel_scope.
 
 Section Props.
   Context {World : Set} (acc : relation World).
-  Variable (A1 A2 : Set) (rel_A : Rel World A1 A2).
+  Variable (A1 A2 : Set) (RA : Rel World A1 A2).
 
   Inductive RelProp (w : World) : Phoas.prop A1 -> Phoas.prop A2 -> Prop :=
     | RelT : RelProp w (Phoas.T A1) (Phoas.T A2)
@@ -103,13 +103,13 @@ Section Props.
     | RelOr {l1 r1 : Phoas.prop A1} {l2 r2 : Phoas.prop A2} :
         RelProp w l1 l2 -> RelProp w r1 r2 -> RelProp w (Phoas.Or l1 r1) (Phoas.Or l2 r2)
     | RelForall {f1 : A1 -> Phoas.prop A1} {f2 : A2 -> Phoas.prop A2} :
-        (forall (a1 : A1) (a2 : A2) w', acc w w' -> rel_A w' a1 a2 -> RelProp w' (f1 a1) (f2 a2)) ->
+        (forall (a1 : A1) (a2 : A2) w', acc w w' -> RA w' a1 a2 -> RelProp w' (f1 a1) (f2 a2)) ->
         RelProp w (Phoas.Forall f1) (Phoas.Forall f2)
     | RelExists {f1 : A1 -> Phoas.prop A1} {f2 : A2 -> Phoas.prop A2} :
-        (forall (a1 : A1) (a2 : A2) w', acc w w' -> rel_A w' a1 a2 -> RelProp w' (f1 a1) (f2 a2)) ->
+        (forall (a1 : A1) (a2 : A2) w', acc w w' -> RA w' a1 a2 -> RelProp w' (f1 a1) (f2 a2)) ->
         RelProp w (Phoas.Exists f1) (Phoas.Exists f2)
     | RelCmp {r : Relop} {a1 b1 : A1} {a2 b2 : A2} :
-        rel_A w a1 a2 -> rel_A w b1 b2 -> RelProp w (Phoas.Cmp r a1 b1) (Phoas.Cmp r a2 b2).
+        RA w a1 a2 -> RA w b1 b2 -> RelProp w (Phoas.Cmp r a1 b1) (Phoas.Cmp r a2 b2).
 
 End Props.
 
@@ -125,16 +125,16 @@ End Props.
 
 (* the operations of logic variables preserve relatedness *)
 Class RelLogicalValue {World V1 V2 : Set} (LV1 : Phoas.LogicalValue V1) (LV2 : Phoas.LogicalValue V2)
-  (rel_V : Rel World V1 V2) := {
-  rel_lit : forall w n, rel_V w (LV1.(Phoas.lit) n) (LV2.(Phoas.lit) n);
-  rel_add : forall w a1 a2 b1 b2, rel_V w a1 a2 -> rel_V w b1 b2 ->
-            rel_V w (LV1.(Phoas.add) a1 b1) (LV2.(Phoas.add) a2 b2)
+  (RV : Rel World V1 V2) := {
+  rel_lit : forall w n, RV w (LV1.(Phoas.lit) n) (LV2.(Phoas.lit) n);
+  rel_add : forall w a1 a2 b1 b2, RV w a1 a2 -> RV w b1 b2 ->
+            RV w (LV1.(Phoas.add) a1 b1) (LV2.(Phoas.add) a2 b2)
 }.
 
 (* every variable is bound in both stores or in neither, to related values *)
-Definition RelStore {World V1 V2 : Set} (rel_V : Rel World V1 V2) :
+Definition RelStore {World V1 V2 : Set} (RV : Rel World V1 V2) :
   Rel World (stringmap V1) (stringmap V2) :=
-  fun w store1 store2 => forall x, RelOption rel_V w (store1 !! x) (store2 !! x).
+  fun w store1 store2 => forall x, RelOption RV w (store1 !! x) (store2 !! x).
 
 
 
@@ -260,9 +260,9 @@ Inductive RelHoasFoas : Rel (stringmap PL.Value) Hoas.prop Foas.prop :=
 
 Section Vcg.
   Variable (World : Set) (acc : relation World) (Hpreorder : PreOrder acc).
-  Variable (V1 V2 : Set) (rel_V : Rel World V1 V2)
+  Variable (V1 V2 : Set) (RV : Rel World V1 V2)
            (LV1 : Phoas.LogicalValue V1) (LV2 : Phoas.LogicalValue V2).
-  Variable (HLV : RelLogicalValue LV1 LV2 rel_V) (Hweaken : RelWeakening acc rel_V).
+  Variable (HLV : RelLogicalValue LV1 LV2 RV) (Hweaken : RelWeakening acc RV).
 
   (* worlds only grow: [acc] is reflexive and transitive *)
   #[local] Hint Extern 1 (acc _ _) => reflexivity : core.
@@ -273,14 +273,14 @@ Section Vcg.
   (* stores *)
 
   Lemma rel_store_weaken (w w' : World) (store1 : stringmap V1) (store2 : stringmap V2) :
-    acc w w' -> RelStore rel_V w store1 store2 -> RelStore rel_V w' store1 store2.
-  Proof using Hweaken V1 V2 World acc rel_V.
+    acc w w' -> RelStore RV w store1 store2 -> RelStore RV w' store1 store2.
+  Proof using Hweaken V1 V2 World acc RV.
     intros Hacc Hstore x.
     eapply rel_option_weaken; eauto.
   Qed.
 
   Lemma rel_store_singleton (w : World) (x : string) (v1 : V1) (v2 : V2) :
-    rel_V w v1 v2 -> RelStore rel_V w {[x := v1]} {[x := v2]}.
+    RV w v1 v2 -> RelStore RV w {[x := v1]} {[x := v2]}.
   Proof.
     intros Hv y.
     destruct (decide (y = x)) as [-> | Hne].
@@ -290,8 +290,8 @@ Section Vcg.
 
   Lemma rel_store_insert (w : World) (x : string) (v1 : V1) (v2 : V2)
     (store1 : stringmap V1) (store2 : stringmap V2) :
-    rel_V w v1 v2 -> RelStore rel_V w store1 store2 ->
-    RelStore rel_V w (<[x := v1]> store1) (<[x := v2]> store2).
+    RV w v1 v2 -> RelStore RV w store1 store2 ->
+    RelStore RV w (<[x := v1]> store1) (<[x := v2]> store2).
   Proof.
     intros Hv Hstore y.
     destruct (decide (y = x)) as [-> | Hne].
@@ -300,7 +300,7 @@ Section Vcg.
   Qed.
 
   Lemma rel_store_delete (w : World) (x : string) (store1 : stringmap V1) (store2 : stringmap V2) :
-    RelStore rel_V w store1 store2 -> RelStore rel_V w (delete x store1) (delete x store2).
+    RelStore RV w store1 store2 -> RelStore RV w (delete x store1) (delete x store2).
   Proof.
     intros Hstore y.
     destruct (decide (y = x)) as [-> | Hne].
@@ -309,8 +309,8 @@ Section Vcg.
   Qed.
 
   Lemma rel_store_union (w : World) (store1 store1' : stringmap V1) (store2 store2' : stringmap V2) :
-    RelStore rel_V w store1 store2 -> RelStore rel_V w store1' store2' ->
-    RelStore rel_V w (store1 ∪ store1') (store2 ∪ store2').
+    RelStore RV w store1 store2 -> RelStore RV w store1' store2' ->
+    RelStore RV w (store1 ∪ store1') (store2 ∪ store2').
   Proof.
     intros Hstore Hstore' x.
     rewrite !lookup_union.
@@ -321,9 +321,9 @@ Section Vcg.
 
   Lemma rel_interp_to_va_default (e : PL.Exp) (w : World)
     (store1 : stringmap V1) (store2 : stringmap V2)
-    (Hstore : RelStore rel_V w store1 store2) :
-    rel_V w (Phoas.interp_to_va_default LV1 e store1) (Phoas.interp_to_va_default LV2 e store2).
-  Proof using HLV LV1 LV2 V1 V2 World rel_V.
+    (Hstore : RelStore RV w store1 store2) :
+    RV w (Phoas.interp_to_va_default LV1 e store1) (Phoas.interp_to_va_default LV2 e store2).
+  Proof using HLV LV1 LV2 V1 V2 World RV.
     induction e; simpl.
     - apply rel_lit.
     - (* if x is in the stores, its values are related; otherwise we default to lit 0 *)
@@ -333,9 +333,9 @@ Section Vcg.
 
   Lemma rel_interp_to_va_crash (e : PL.Exp) (w : World)
     (store1 : stringmap V1) (store2 : stringmap V2)
-    (Hstore : RelStore rel_V w store1 store2) :
-    RelOption rel_V w (Phoas.interp_to_va_crash LV1 e store1) (Phoas.interp_to_va_crash LV2 e store2).
-  Proof using HLV LV1 LV2 V1 V2 World rel_V.
+    (Hstore : RelStore RV w store1 store2) :
+    RelOption RV w (Phoas.interp_to_va_crash LV1 e store1) (Phoas.interp_to_va_crash LV2 e store2).
+  Proof using HLV LV1 LV2 V1 V2 World RV.
     induction e; simpl.
     - constructor. apply rel_lit.
     - apply Hstore.
@@ -346,9 +346,9 @@ Section Vcg.
 
   Lemma rel_foas_to_phoas (p : Foas.prop) (w : World)
     (store1 : stringmap V1) (store2 : stringmap V2)
-    (Hstore : RelStore rel_V w store1 store2) :
-    RelProp acc rel_V w (Phoas.foas_to_phoas LV1 p store1) (Phoas.foas_to_phoas LV2 p store2).
-  Proof using HLV Hweaken LV1 LV2 V1 V2 World acc rel_V.
+    (Hstore : RelStore RV w store1 store2) :
+    RelProp acc RV w (Phoas.foas_to_phoas LV1 p store1) (Phoas.foas_to_phoas LV2 p store2).
+  Proof using HLV Hweaken LV1 LV2 V1 V2 World acc RV.
     revert w store1 store2 Hstore.
     induction p; intros w store1 store2 Hstore; simpl.
     - constructor.
@@ -373,32 +373,32 @@ Section Vcg.
 
   (* the store monad *)
 
-  Definition RelPost {A1 A2 : Set} (rel_A : Rel World A1 A2) :
+  Definition RelPost {A1 A2 : Set} (RA : Rel World A1 A2) :
     Rel World (A1 -> stringmap V1 -> Phoas.prop V1) (A2 -> stringmap V2 -> Phoas.prop V2) :=
-    rel_A ↣ RelStore rel_V ↣ RelProp acc rel_V.
+    RA ↣ RelStore RV ↣ RelProp acc RV.
 
-  Definition RelWstore {A1 A2 : Set} (rel_A : Rel World A1 A2) :
+  Definition RelWstore {A1 A2 : Set} (RA : Rel World A1 A2) :
     Rel World (vcg.Wstore V1 A1) (vcg.Wstore V2 A2) :=
-    (□ (RelPost rel_A)) ↣ RelStore rel_V ↣ RelProp acc rel_V.
+    (□ (RelPost RA)) ↣ RelStore RV ↣ RelProp acc RV.
 
-  Definition RelLift {A1 A2 B1 B2 : Set} (rel_A : Rel World A1 A2) (rel_B : Rel World B1 B2) :
+  Definition RelLift {A1 A2 B1 B2 : Set} (RA : Rel World A1 A2) (RB : Rel World B1 B2) :
     Rel World (A1 -> vcg.Wstore V1 B1) (A2 -> vcg.Wstore V2 B2) :=
-    rel_A ↣ RelWstore rel_B.
+    RA ↣ RelWstore RB.
 
-  Lemma rel_ret {A1 A2 : Set} (rel_A : Rel World A1 A2) (w : World)
-    (a1 : A1) (a2 : A2) (Ha : rel_A w a1 a2) :
-    RelWstore rel_A w (vcg.ret a1) (vcg.ret a2).
-  Proof using Hpreorder V1 V2 World acc rel_V.
+  Lemma rel_ret {A1 A2 : Set} (RA : Rel World A1 A2) (w : World)
+    (a1 : A1) (a2 : A2) (Ha : RA w a1 a2) :
+    RelWstore RA w (vcg.ret a1) (vcg.ret a2).
+  Proof using Hpreorder V1 V2 World acc RV.
     intros post1 post2 Hpost store1 store2 Hstore.
     eapply Hpost; eauto.
   Qed.
 
-  Lemma rel_bind {A1 A2 B1 B2 : Set} (rel_A : Rel World A1 A2) (rel_B : Rel World B1 B2) (w : World)
+  Lemma rel_bind {A1 A2 B1 B2 : Set} (RA : Rel World A1 A2) (RB : Rel World B1 B2) (w : World)
     (m1 : vcg.Wstore V1 A1) (m2 : vcg.Wstore V2 A2)
     (k1 : A1 -> vcg.Wstore V1 B1) (k2 : A2 -> vcg.Wstore V2 B2)
-    (Hm : RelWstore rel_A w m1 m2) (Hk : (□ (RelLift rel_A rel_B)) w k1 k2) :
-    RelWstore rel_B w (vcg.bind m1 k1) (vcg.bind m2 k2).
-  Proof using Hpreorder V1 V2 World acc rel_V.
+    (Hm : RelWstore RA w m1 m2) (Hk : (□ (RelLift RA RB)) w k1 k2) :
+    RelWstore RB w (vcg.bind m1 k1) (vcg.bind m2 k2).
+  Proof using Hpreorder V1 V2 World acc RV.
     unfold vcg.bind, RelWstore, RelLift, RelPost, RelFunc, RelBox in *.
     intros post1 post2 Hpost store1 store2 Hstore.
     (* first run m, ... *)
@@ -411,8 +411,8 @@ Section Vcg.
   Qed.
 
   Lemma rel_lookupWstore (w : World) (x : string) :
-    RelWstore rel_V w (vcg.lookupWstore x) (vcg.lookupWstore x).
-  Proof using Hpreorder V1 V2 World acc rel_V.
+    RelWstore RV w (vcg.lookupWstore x) (vcg.lookupWstore x).
+  Proof using Hpreorder V1 V2 World acc RV.
     unfold vcg.lookupWstore.
     intros post1 post2 Hpost store1 store2 Hstore.
     destruct (Hstore x).
@@ -421,16 +421,16 @@ Section Vcg.
   Qed.
 
   Lemma rel_lookupWstore_safe (w : World) (x : string) :
-    RelWstore (RelOption rel_V) w (vcg.lookupWstore_safe x) (vcg.lookupWstore_safe x).
-  Proof using Hpreorder V1 V2 World acc rel_V.
+    RelWstore (RelOption RV) w (vcg.lookupWstore_safe x) (vcg.lookupWstore_safe x).
+  Proof using Hpreorder V1 V2 World acc RV.
     unfold vcg.lookupWstore_safe.
     intros post1 post2 Hpost store1 store2 Hstore.
     apply Hpost; eauto.
   Qed.
 
-  Lemma rel_insertWstore (w : World) (x : string) (v1 : V1) (v2 : V2) (Hv : rel_V w v1 v2) :
+  Lemma rel_insertWstore (w : World) (x : string) (v1 : V1) (v2 : V2) (Hv : RV w v1 v2) :
     RelWstore RelUnit w (vcg.insertWstore x v1) (vcg.insertWstore x v2).
-  Proof using Hpreorder V1 V2 World acc rel_V.
+  Proof using Hpreorder V1 V2 World acc RV.
     unfold vcg.insertWstore.
     intros post1 post2 Hpost store1 store2 Hstore.
     apply (Hpost w ltac:(reflexivity) tt tt I).
@@ -439,7 +439,7 @@ Section Vcg.
 
   Lemma rel_deleteWstore (w : World) (x : string) :
     RelWstore RelUnit w (vcg.deleteWstore x) (vcg.deleteWstore x).
-  Proof using Hpreorder V1 V2 World acc rel_V.
+  Proof using Hpreorder V1 V2 World acc RV.
     unfold vcg.deleteWstore.
     intros post1 post2 Hpost store1 store2 Hstore.
     apply (Hpost w ltac:(reflexivity) tt tt I).
@@ -447,9 +447,9 @@ Section Vcg.
   Qed.
 
   Lemma rel_restoreWstore (w : World) (x : string) (o1 : option V1) (o2 : option V2)
-    (Ho : RelOption rel_V w o1 o2) :
+    (Ho : RelOption RV w o1 o2) :
     RelWstore RelUnit w (vcg.restoreWstore x o1) (vcg.restoreWstore x o2).
-  Proof using Hpreorder V1 V2 World acc rel_V.
+  Proof using Hpreorder V1 V2 World acc RV.
     destruct Ho; simpl.
     - apply rel_deleteWstore.
     - apply rel_insertWstore; assumption.
@@ -458,8 +458,8 @@ Section Vcg.
   (* the verification condition generator *)
 
   Lemma rel_exec_exp (e : PL.Exp) (w : World) :
-    RelWstore rel_V w (vcg.exec_exp LV1 e) (vcg.exec_exp LV2 e).
-  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc rel_V.
+    RelWstore RV w (vcg.exec_exp LV1 e) (vcg.exec_exp LV2 e).
+  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc RV.
     revert w.
     induction e; intros w post1 post2 Hpost store1 store2 Hstore.
     - (* Lit *)
@@ -470,7 +470,7 @@ Section Vcg.
     - (* Add *)
       simpl. eapply rel_bind; eauto.
       intros w1 Hacc1 a1 a2 Ha.
-      eapply rel_bind with (rel_A := rel_V).
+      eapply rel_bind with (RA := RV).
       + apply IHe2.
       + intros w2 Hacc2 b1 b2 Hb.
         eapply rel_ret.
@@ -480,8 +480,8 @@ Section Vcg.
   Qed.
 
   Lemma rel_exec_stm (stm : PL.Stm) (w : World) :
-    RelWstore rel_V w (vcg.exec_stm LV1 stm) (vcg.exec_stm LV2 stm).
-  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc rel_V.
+    RelWstore RV w (vcg.exec_stm LV1 stm) (vcg.exec_stm LV2 stm).
+  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc RV.
     revert w.
     induction stm; intros w; simpl.
     - apply rel_exec_exp.
@@ -508,16 +508,16 @@ Section Vcg.
   Lemma rel_wp (stm : PL.Stm) (w : World)
     (post1 : V1 -> stringmap V1 -> Phoas.prop V1) (post2 : V2 -> stringmap V2 -> Phoas.prop V2)
     (store1 : stringmap V1) (store2 : stringmap V2)
-    (Hpost : (□ (RelPost rel_V)) w post1 post2) (Hstore : RelStore rel_V w store1 store2) :
-    RelProp acc rel_V w (vcg.wp LV1 stm post1 store1) (vcg.wp LV2 stm post2 store2).
-  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc rel_V.
+    (Hpost : (□ (RelPost RV)) w post1 post2) (Hstore : RelStore RV w store1 store2) :
+    RelProp acc RV w (vcg.wp LV1 stm post1 store1) (vcg.wp LV2 stm post2 store2).
+  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc RV.
     unfold vcg.wp.
     eapply rel_exec_stm; eauto.
   Qed.
 
   Lemma rel_vc (c : Foas.Contract) (w : World) :
-    RelProp acc rel_V w (vcg.vc LV1 c) (vcg.vc LV2 c).
-  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc rel_V.
+    RelProp acc RV w (vcg.vc LV1 c) (vcg.vc LV2 c).
+  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc RV.
     destruct c as [forallVar pre prog arg result post].
     destruct prog as [functionName param body].
     simpl.
