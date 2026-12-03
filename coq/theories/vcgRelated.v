@@ -19,18 +19,22 @@ Set Implicit Arguments.
 From Stdlib Require Import Logic.FunctionalExtensionality.
 
 From Phoas Require Import programmingLanguage foas phoas hoas vcGen vcgWellFormed.
+From Ltac2 Require Ltac2.
 
 (* Binary logical relations for the verification condition generator: running
    it on related logic variables gives related results.
    This file mirrors vcgWellFormed.v: every [RelX]/[rel_x] here has a unary
-   counterpart [WfX]/[wf_x] there, in the same order. vcgSoundness.v uses
+   counterpart [WfX]/[wf_x] there, in the same order, except for the solver
+   [solve_related] of Part 3. Facts about operations are its instances
+   [related_x], which stand for the lemmas [wf_x] there. vcgSoundness.v uses
    the relations to prove the generator sound.
 
    Naming conventions:
    - relations of type [Rel World X1 X2] (and their type classes) are
      CamelCase and start with [Rel];
    - lemmas are snake_case and start with [rel_], followed by the name of the
-     function they are about (e.g. [rel_lookupWstore] is about [lookupWstore]);
+     function they are about (e.g. [rel_vc] is about [vc]); instances of
+     [Related] start with [related_] instead;
    - hypotheses are named [H...], e.g. [Hacc], [Hpost], [Hstore]. *)
 
 
@@ -116,11 +120,222 @@ End Props.
 
 
 (* ================================================================== *)
-(* Part 3: Object-language specific relations                          *)
+(* Part 3: A solver for relatedness goals                              *)
+(* ================================================================== *)
+
+(* [solve_related] proves goals [R w x1 x2], like katamaran's solver of the
+   same name. *)
+
+(* ------------------------------------------------------------------ *)
+(* 3.1 Facts                                                           *)
+(* ------------------------------------------------------------------ *)
+
+(* Operations are related at function relations [RA ↣ RB]; the solver peels
+   their arguments. *)
+#[mode = "- - - - - ! !"]
+Class Related {World X1 X2 : Set} (R : Rel World X1 X2) (w : World) (x1 : X1) (x2 : X2) : Prop :=
+  related : R w x1 x2.
+
+(* so that instance search does not unfold them *)
+#[global] Typeclasses Opaque RelFunc RelBox RelUnit.
+
+Section Rules.
+  Context {World : Set} (acc : relation World).
+
+  #[export] Instance related_unit (w : World) (u1 u2 : unit) :
+    Related RelUnit w u1 u2.
+  Proof. exact I. Qed.
+
+  #[export] Instance related_none {A1 A2 : Set} (RA : Rel World A1 A2) (w : World) :
+    Related (RelOption RA) w None None.
+  Proof. constructor. Qed.
+
+  #[export] Instance related_some {A1 A2 : Set} (RA : Rel World A1 A2) (w : World) :
+    Related (RA ↣ RelOption RA) w (@Some A1) (@Some A2).
+  Proof. repeat intro; constructor; firstorder. Qed.
+
+  Context {A1 A2 : Set} (RA : Rel World A1 A2) (w : World).
+
+  #[export] Instance related_T : Related (RelProp acc RA) w (Phoas.T A1) (Phoas.T A2).
+  Proof. constructor. Qed.
+
+  #[export] Instance related_F : Related (RelProp acc RA) w (Phoas.F A1) (Phoas.F A2).
+  Proof. constructor. Qed.
+
+  #[export] Instance related_implies :
+    Related (RelProp acc RA ↣ RelProp acc RA ↣ RelProp acc RA) w (@Phoas.Implies A1) (@Phoas.Implies A2).
+  Proof. repeat intro; constructor; firstorder. Qed.
+
+  #[export] Instance related_and :
+    Related (RelProp acc RA ↣ RelProp acc RA ↣ RelProp acc RA) w (@Phoas.And A1) (@Phoas.And A2).
+  Proof. repeat intro; constructor; firstorder. Qed.
+
+  #[export] Instance related_or :
+    Related (RelProp acc RA ↣ RelProp acc RA ↣ RelProp acc RA) w (@Phoas.Or A1) (@Phoas.Or A2).
+  Proof. repeat intro; constructor; firstorder. Qed.
+
+  #[export] Instance related_forall :
+    Related (RelBox acc (RA ↣ RelProp acc RA) ↣ RelProp acc RA) w (@Phoas.Forall A1) (@Phoas.Forall A2).
+  Proof. repeat intro; constructor; firstorder. Qed.
+
+  #[export] Instance related_exists :
+    Related (RelBox acc (RA ↣ RelProp acc RA) ↣ RelProp acc RA) w (@Phoas.Exists A1) (@Phoas.Exists A2).
+  Proof. repeat intro; constructor; firstorder. Qed.
+
+  #[export] Instance related_cmp (r : Relop) :
+    Related (RA ↣ RA ↣ RelProp acc RA) w (@Phoas.Cmp A1 r) (@Phoas.Cmp A2 r).
+  Proof. repeat intro; constructor; firstorder. Qed.
+
+End Rules.
+
+#[export] Instance rel_weakening_unit {World : Set} (acc : relation World) :
+  RelWeakening acc RelUnit.
+Proof. constructor. intros. exact I. Qed.
+
+#[export] Instance rel_weakening_option {World A1 A2 : Set} (acc : relation World)
+  (RA : Rel World A1 A2) {Hweaken : RelWeakening acc RA} :
+  RelWeakening acc (RelOption RA).
+Proof. constructor. intros w w' o1 o2. apply rel_option_weaken. exact Hweaken. Qed.
+
+#[export] Instance rel_weakening_box {World A1 A2 : Set} (acc : relation World) {Htrans : Transitive acc}
+  (RA : Rel World A1 A2) :
+  RelWeakening acc (RelBox acc RA).
+Proof.
+  constructor. intros w w' a1 a2 Hacc Ha w'' Hacc'.
+  apply Ha. etransitivity; eassumption.
+Qed.
+
+
+
+(* ------------------------------------------------------------------ *)
+(* 3.2 Kernel                                                          *)
+(* ------------------------------------------------------------------ *)
+
+Lemma rel_app {World A1 A2 B1 B2 : Set} {RA : Rel World A1 A2} {RB : Rel World B1 B2}
+  {w : World} {f1 : A1 -> B1} {f2 : A2 -> B2} {a1 : A1} {a2 : A2} :
+  (RA ↣ RB) w f1 f2 -> RA w a1 a2 -> RB w (f1 a1) (f2 a2).
+Proof. intros Hf Ha. exact (Hf a1 a2 Ha). Qed.
+
+Lemma rel_box_elim {World A1 A2 : Set} {acc : relation World} {RA : Rel World A1 A2}
+  {w w' : World} {a1 : A1} {a2 : A2} :
+  RelBox acc RA w a1 a2 -> acc w w' -> RA w' a1 a2.
+Proof. intros Ha Hacc. exact (Ha w' Hacc). Qed.
+
+Lemma rel_option_elim {World A1 A2 : Set} {RA : Rel World A1 A2} {w : World}
+  {o1 : option A1} {o2 : option A2} {P : Prop} :
+  RelOption RA w o1 o2 -> (RelOption RA w o1 o2 -> P) -> P.
+Proof. intros Ho HP. exact (HP Ho). Qed.
+
+
+
+(* ------------------------------------------------------------------ *)
+(* 3.3 Tactics                                                         *)
+(* ------------------------------------------------------------------ *)
+
+Module RelSolver.
+  Import Ltac2.Ltac2.
+
+  Ltac2 nrefine0 (c : preterm) : unit :=
+    ltac1:(c |- notypeclasses refine c) (Ltac1.of_preterm c).
+  Ltac2 Notation "nrefine" c(preterm) := nrefine0 c.
+
+  Ltac2 rrefine0 (c : preterm) : unit :=
+    ltac1:(c |- refine c) (Ltac1.of_preterm c).
+  Ltac2 Notation "rrefine" c(preterm) := rrefine0 c.
+
+  Ltac2 guard (b : bool) : unit :=
+    if b then () else Control.zero Match_failure.
+
+  Ltac2 rec rel_acc () : unit :=
+    lazy_match! goal with
+    | [ |- ?_acc ?_w ?_w ] => reflexivity
+    | [ |- ?_acc ?w1 _ ] =>
+        first
+          [ assumption
+          | match! goal with
+            | [ h : ?_acc ?_w1 ?w2 |- ?_acc ?_w1 _ ] =>
+                guard (Bool.neg (Constr.equal w1 w2));
+                rrefine (transitivity $hyp:h _); rel_acc ()
+            end ]
+    end.
+
+  (* any relation, since the goal's may still be an evar *)
+  Ltac2 rel_hyp () : unit :=
+    match! goal with
+    | [ h : ?r' ?w' ?_x1 ?_x2 |- _ ?w ?_x1 ?_x2 ] =>
+        first
+          [ exact $hyp:h
+          | rrefine (rel_weaken (RX := $r') $w' $w _ _ _ $hyp:h); rel_acc ()
+          | rrefine (rel_box_elim $hyp:h _); rel_acc () ]
+    | [ h : forall _, _ |- _ ] => let c := Control.hyp h in eapply $c
+    end.
+
+  Ltac2 rel_intro () : unit :=
+    lazy_match! goal with
+    | [ |- RelFunc _ _ _ _ _ ] => intros ?a ?a ?Ha
+    | [ |- RelBox _ _ _ _ _ ] => intros ?w ?Hacc
+    end.
+
+  Ltac2 rel_rule () : unit :=
+    lazy_match! goal with
+    | [ |- ?r ?w ?x1 ?x2 ] => nrefine (@related _ _ _ $r $w $x1 $x2 _);
+        solve [ Std.typeclasses_eauto None None None ]
+    end.
+
+  Ltac2 rel_unfold () : unit :=
+    lazy_match! goal with
+    | [ |- ?r ?w ?x1 ?x2 ] =>
+        let r' := Std.eval_red r in
+        lazy_match! r' with
+        | RelFunc _ _ => ()
+        | RelBox _ _ => ()
+        end;
+        change ($r' $w $x1 $x2)
+    end.
+
+  (* [rel_fun] only uses steps that determine [?RA] in [?RA ↣ R] *)
+  Ltac2 rec rel_peel () : unit :=
+    lazy_match! goal with
+    | [ |- _ _ (?f1 _) (?f2 _) ] =>
+        nrefine (rel_app (f1 := $f1) (f2 := $f2) _ _) > [ rel_fun () | ]
+    end
+  with rel_fun () : unit := first [ rel_hyp () | rel_rule () | rel_peel () ]
+
+  with rel_destruct () : unit :=
+    lazy_match! goal with
+    | [ |- _ _ (match ?o1 with _ => _ end) (match ?o2 with _ => _ end) ] =>
+        nrefine (rel_option_elim (o1 := $o1) (o2 := $o2) _ _) >
+          [ rel_solve ()
+          | let ho := Fresh.in_goal @Ho in
+            intros $ho; let h := Control.hyp ho in destruct $h ]
+    end
+
+  (* facts for whole values before peeling; unfolding last *)
+  with rel_step () : unit :=
+    lazy_match! goal with
+    | [ |- Related _ _ _ _ ] => unfold Related
+    | [ |- _ _ _ _ ] =>
+        first
+          [ rel_destruct () | rel_hyp () | rel_intro () | rel_rule () | rel_peel () | rel_unfold () ]
+    end
+
+  with rel_solve () : unit := solve [ rel_step (); repeat (rel_step ()) ].
+
+  (* leaves the goals it cannot prove *)
+  Ltac2 solve_related () : unit := repeat (rel_step ()).
+
+End RelSolver.
+
+Ltac solve_related := ltac2:(RelSolver.solve_related ()).
+
+
+
+(* ================================================================== *)
+(* Part 4: Object-language specific relations                          *)
 (* ================================================================== *)
 
 (* ------------------------------------------------------------------ *)
-(* 3.1 Logic variables and stores                                      *)
+(* 4.1 Logic variables and stores                                      *)
 (* ------------------------------------------------------------------ *)
 
 (* the operations of logic variables preserve relatedness *)
@@ -131,6 +346,17 @@ Class RelLogicalValue {World V1 V2 : Set} (LV1 : Phoas.LogicalValue V1) (LV2 : P
             RV w (LV1.(Phoas.add) a1 b1) (LV2.(Phoas.add) a2 b2)
 }.
 
+#[export] Instance related_lit {World V1 V2 : Set} {LV1 : Phoas.LogicalValue V1}
+  {LV2 : Phoas.LogicalValue V2} {RV : Rel World V1 V2} {HLV : RelLogicalValue LV1 LV2 RV}
+  (w : World) (n : PL.Value) :
+  Related RV w (LV1.(Phoas.lit) n) (LV2.(Phoas.lit) n) := rel_lit (RV := RV) w n.
+
+#[export] Instance related_add {World V1 V2 : Set} {LV1 : Phoas.LogicalValue V1}
+  {LV2 : Phoas.LogicalValue V2} {RV : Rel World V1 V2} {HLV : RelLogicalValue LV1 LV2 RV}
+  (w : World) :
+  Related (RV ↣ RV ↣ RV) w (@Phoas.add V1 LV1) (@Phoas.add V2 LV2).
+Proof. intros a1 a2 Ha b1 b2 Hb. apply rel_add; assumption. Qed.
+
 (* every variable is bound in both stores or in neither, to related values *)
 Definition RelStore {World V1 V2 : Set} (RV : Rel World V1 V2) :
   Rel World (stringmap V1) (stringmap V2) :=
@@ -139,7 +365,7 @@ Definition RelStore {World V1 V2 : Set} (RV : Rel World V1 V2) :
 
 
 (* ------------------------------------------------------------------ *)
-(* 3.2 Concrete worlds: stores of values                               *)
+(* 4.2 Concrete worlds: stores of values                               *)
 (* ------------------------------------------------------------------ *)
 
 (* a value and an expression that evaluates to it in Γ *)
@@ -226,7 +452,7 @@ Qed.
 
 
 (* ------------------------------------------------------------------ *)
-(* 3.3 HOAS and FOAS propositions                                      *)
+(* 4.3 HOAS and FOAS propositions                                      *)
 (* ------------------------------------------------------------------ *)
 
 (* a HOAS and a FOAS proposition that say the same thing in store Γ *)
@@ -255,7 +481,7 @@ Inductive RelHoasFoas : Rel (stringmap PL.Value) Hoas.prop Foas.prop :=
 
 
 (* ------------------------------------------------------------------ *)
-(* 3.4 Translation from FOAS and the verification condition generator  *)
+(* 4.4 Translation from FOAS and the verification condition generator  *)
 (* ------------------------------------------------------------------ *)
 
 Section Vcg.
@@ -269,107 +495,75 @@ Section Vcg.
   #[local] Hint Extern 2 (acc _ _) => (etransitivity; eassumption) : core.
 
   Notation "□ A" := (RelBox acc A%rel) (at level 50, A at level 9) : rel_scope.
-
   (* stores *)
 
-  Lemma rel_store_weaken (w w' : World) (store1 : stringmap V1) (store2 : stringmap V2) :
-    acc w w' -> RelStore RV w store1 store2 -> RelStore RV w' store1 store2.
-  Proof using Hweaken V1 V2 World acc RV.
-    intros Hacc Hstore x.
+  #[export] Instance rel_weakening_store : RelWeakening acc (RelStore RV).
+  Proof using Hweaken.
+    constructor. intros w w' store1 store2 Hacc Hstore x.
     eapply rel_option_weaken; eauto.
   Qed.
 
-  Lemma rel_store_singleton (w : World) (x : string) (v1 : V1) (v2 : V2) :
-    RV w v1 v2 -> RelStore RV w {[x := v1]} {[x := v2]}.
+  #[export] Instance related_store_empty (w : World) :
+    Related (RelStore RV) w ∅ ∅.
+  Proof. intros x. rewrite !lookup_empty. constructor. Qed.
+
+  #[export] Instance related_store_singleton (w : World) (x : string) :
+    Related (RV ↣ RelStore RV) w (@singletonM string V1 (stringmap V1) _ x)
+      (@singletonM string V2 (stringmap V2) _ x).
   Proof.
-    intros Hv y.
+    intros v1 v2 Hv y.
     destruct (decide (y = x)) as [-> | Hne].
     - rewrite !lookup_singleton_eq. constructor. exact Hv.
     - rewrite !lookup_singleton_ne by congruence. constructor.
   Qed.
 
-  Lemma rel_store_insert (w : World) (x : string) (v1 : V1) (v2 : V2)
-    (store1 : stringmap V1) (store2 : stringmap V2) :
-    RV w v1 v2 -> RelStore RV w store1 store2 ->
-    RelStore RV w (<[x := v1]> store1) (<[x := v2]> store2).
+  #[export] Instance related_store_insert (w : World) (x : string) :
+    Related (RV ↣ RelStore RV ↣ RelStore RV) w (@insert string V1 (stringmap V1) _ x)
+      (@insert string V2 (stringmap V2) _ x).
   Proof.
-    intros Hv Hstore y.
+    intros v1 v2 Hv store1 store2 Hstore y.
     destruct (decide (y = x)) as [-> | Hne].
     - rewrite !lookup_insert_eq. constructor. exact Hv.
     - rewrite !lookup_insert_ne by congruence. apply Hstore.
   Qed.
 
-  Lemma rel_store_delete (w : World) (x : string) (store1 : stringmap V1) (store2 : stringmap V2) :
-    RelStore RV w store1 store2 -> RelStore RV w (delete x store1) (delete x store2).
+  #[export] Instance related_store_delete (w : World) (x : string) :
+    Related (RelStore RV ↣ RelStore RV) w (@delete string (stringmap V1) _ x)
+      (@delete string (stringmap V2) _ x).
   Proof.
-    intros Hstore y.
+    intros store1 store2 Hstore y.
     destruct (decide (y = x)) as [-> | Hne].
     - rewrite !lookup_delete_eq. constructor.
     - rewrite !lookup_delete_ne by congruence. apply Hstore.
   Qed.
 
-  Lemma rel_store_union (w : World) (store1 store1' : stringmap V1) (store2 store2' : stringmap V2) :
-    RelStore RV w store1 store2 -> RelStore RV w store1' store2' ->
-    RelStore RV w (store1 ∪ store1') (store2 ∪ store2').
+  #[export] Instance related_store_union (w : World) :
+    Related (RelStore RV ↣ RelStore RV ↣ RelStore RV) w (@union (stringmap V1) _)
+      (@union (stringmap V2) _).
   Proof.
-    intros Hstore Hstore' x.
+    intros store1 store2 Hstore store1' store2' Hstore' x.
     rewrite !lookup_union.
     destruct (Hstore x); destruct (Hstore' x); constructor; assumption.
   Qed.
 
+  #[export] Instance related_store_lookup (w : World) (x : string) :
+    Related (RelStore RV ↣ RelOption RV) w (@lookup string V1 (stringmap V1) _ x)
+      (@lookup string V2 (stringmap V2) _ x).
+  Proof. intros store1 store2 Hstore. apply Hstore. Qed.
+
   (* translation from FOAS *)
 
-  Lemma rel_interp_to_va_default (e : PL.Exp) (w : World)
-    (store1 : stringmap V1) (store2 : stringmap V2)
-    (Hstore : RelStore RV w store1 store2) :
-    RV w (Phoas.interp_to_va_default LV1 e store1) (Phoas.interp_to_va_default LV2 e store2).
-  Proof using HLV LV1 LV2 V1 V2 World RV.
-    induction e; simpl.
-    - apply rel_lit.
-    - (* if x is in the stores, its values are related; otherwise we default to lit 0 *)
-      destruct (Hstore x); [apply rel_lit | assumption].
-    - apply rel_add; assumption.
-  Qed.
+  #[export] Instance related_interp_to_va_default (e : PL.Exp) (w : World) :
+    Related (RelStore RV ↣ RV) w (Phoas.interp_to_va_default LV1 e) (Phoas.interp_to_va_default LV2 e).
+  Proof using HLV. induction e; simpl; solve_related. Qed.
 
-  Lemma rel_interp_to_va_crash (e : PL.Exp) (w : World)
-    (store1 : stringmap V1) (store2 : stringmap V2)
-    (Hstore : RelStore RV w store1 store2) :
-    RelOption RV w (Phoas.interp_to_va_crash LV1 e store1) (Phoas.interp_to_va_crash LV2 e store2).
-  Proof using HLV LV1 LV2 V1 V2 World RV.
-    induction e; simpl.
-    - constructor. apply rel_lit.
-    - apply Hstore.
-    - destruct IHe1; [constructor |].
-      destruct IHe2; [constructor |].
-      constructor. apply rel_add; assumption.
-  Qed.
+  #[export] Instance related_interp_to_va_crash (e : PL.Exp) (w : World) :
+    Related (RelStore RV ↣ RelOption RV) w (Phoas.interp_to_va_crash LV1 e) (Phoas.interp_to_va_crash LV2 e).
+  Proof using HLV. induction e; simpl; solve_related. Qed.
 
-  Lemma rel_foas_to_phoas (p : Foas.prop) (w : World)
-    (store1 : stringmap V1) (store2 : stringmap V2)
-    (Hstore : RelStore RV w store1 store2) :
-    RelProp acc RV w (Phoas.foas_to_phoas LV1 p store1) (Phoas.foas_to_phoas LV2 p store2).
-  Proof using HLV Hweaken LV1 LV2 V1 V2 World acc RV.
-    revert w store1 store2 Hstore.
-    induction p; intros w store1 store2 Hstore; simpl.
-    - constructor.
-    - constructor.
-    - constructor; auto.
-    - constructor; auto.
-    - constructor; auto.
-    - (* Forall *)
-      constructor.
-      intros v1 v2 w1 Hacc1 Hv.
-      apply IHp.
-      apply rel_store_insert; [exact Hv |].
-      eapply rel_store_weaken; eauto.
-    - (* Exists: same reasoning as Forall *)
-      constructor.
-      intros v1 v2 w1 Hacc1 Hv.
-      apply IHp.
-      apply rel_store_insert; [exact Hv |].
-      eapply rel_store_weaken; eauto.
-    - constructor; apply rel_interp_to_va_default; exact Hstore.
-  Qed.
+  #[export] Instance related_foas_to_phoas (p : Foas.prop) :
+    forall w, Related (RelStore RV ↣ RelProp acc RV) w (Phoas.foas_to_phoas LV1 p) (Phoas.foas_to_phoas LV2 p).
+  Proof using HLV Hweaken. induction p; intros w; simpl; solve_related. Qed.
 
   (* the store monad *)
 
@@ -381,135 +575,62 @@ Section Vcg.
     Rel World (vcg.Wstore V1 A1) (vcg.Wstore V2 A2) :=
     (□ (RelPost RA)) ↣ RelStore RV ↣ RelProp acc RV.
 
-  Lemma rel_ret {A1 A2 : Set} (RA : Rel World A1 A2) (w : World)
-    (a1 : A1) (a2 : A2) (Ha : RA w a1 a2) :
-    RelWstore RA w (vcg.ret a1) (vcg.ret a2).
-  Proof using Hpreorder V1 V2 World acc RV.
-    intros post1 post2 Hpost store1 store2 Hstore.
-    eapply Hpost; eauto.
+  #[local] Typeclasses Opaque RelPost RelWstore.
+
+  #[export] Instance related_ret {A1 A2 : Set} (RA : Rel World A1 A2) (w : World) :
+    Related (RA ↣ RelWstore RA) w (@vcg.ret V1 A1) (@vcg.ret V2 A2).
+  Proof using Hpreorder. unfold vcg.ret. solve_related. Qed.
+
+  #[export] Instance related_run {A1 A2 : Set} (RA : Rel World A1 A2) (w : World) :
+    Related (RelWstore RA ↣ □ (RelPost RA) ↣ RelStore RV ↣ RelProp acc RV) w (@vcg.run V1 A1) (@vcg.run V2 A2).
+  Proof. intros m1 m2 Hm. exact Hm. Qed.
+
+  #[export] Instance related_bind {A1 A2 B1 B2 : Set} (RA : Rel World A1 A2) (RB : Rel World B1 B2)
+    (w : World) :
+    Related (RelWstore RA ↣ □ (RA ↣ RelWstore RB) ↣ RelWstore RB) w
+      (@vcg.bind V1 A1 B1) (@vcg.bind V2 A2 B2).
+  Proof using Hpreorder.
+    (* first run m, then run k on its result *)
+    unfold vcg.bind. solve_related.
   Qed.
 
-  Lemma rel_bind {A1 A2 B1 B2 : Set} (RA : Rel World A1 A2) (RB : Rel World B1 B2) (w : World)
-    (m1 : vcg.Wstore V1 A1) (m2 : vcg.Wstore V2 A2)
-    (k1 : A1 -> vcg.Wstore V1 B1) (k2 : A2 -> vcg.Wstore V2 B2)
-    (Hm : RelWstore RA w m1 m2) (Hk : (□ (RA ↣ RelWstore RB)) w k1 k2) :
-    RelWstore RB w (vcg.bind m1 k1) (vcg.bind m2 k2).
-  Proof using Hpreorder V1 V2 World acc RV.
-    unfold vcg.bind, RelWstore, RelPost, RelFunc, RelBox in *.
-    intros post1 post2 Hpost store1 store2 Hstore.
-    (* first run m, ... *)
-    apply Hm; [| exact Hstore].
-    intros w1 Hacc1 a1 a2 Ha store1' store2' Hstore1.
-    (* ... then run k on its result *)
-    apply (Hk w1 Hacc1 a1 a2 Ha); [| exact Hstore1].
-    intros w2 Hacc2 b1 b2 Hb store1'' store2'' Hstore2.
-    apply Hpost; [etransitivity; eassumption | exact Hb | exact Hstore2].
-  Qed.
+  #[export] Instance related_lookupWstore (w : World) (x : string) :
+    Related (RelWstore RV) w (vcg.lookupWstore x) (vcg.lookupWstore x).
+  Proof using Hpreorder. unfold vcg.lookupWstore. solve_related. Qed.
 
-  Lemma rel_lookupWstore (w : World) (x : string) :
-    RelWstore RV w (vcg.lookupWstore x) (vcg.lookupWstore x).
-  Proof using Hpreorder V1 V2 World acc RV.
-    unfold vcg.lookupWstore.
-    intros post1 post2 Hpost store1 store2 Hstore.
-    destruct (Hstore x).
-    - constructor.
-    - apply Hpost; eauto.
-  Qed.
+  #[export] Instance related_lookupWstore_safe (w : World) (x : string) :
+    Related (RelWstore (RelOption RV)) w (vcg.lookupWstore_safe x) (vcg.lookupWstore_safe x).
+  Proof using Hpreorder. unfold vcg.lookupWstore_safe. solve_related. Qed.
 
-  Lemma rel_lookupWstore_safe (w : World) (x : string) :
-    RelWstore (RelOption RV) w (vcg.lookupWstore_safe x) (vcg.lookupWstore_safe x).
-  Proof using Hpreorder V1 V2 World acc RV.
-    unfold vcg.lookupWstore_safe.
-    intros post1 post2 Hpost store1 store2 Hstore.
-    apply Hpost; eauto.
-  Qed.
+  #[export] Instance related_insertWstore (w : World) (x : string) :
+    Related (RV ↣ RelWstore RelUnit) w (@vcg.insertWstore V1 x) (@vcg.insertWstore V2 x).
+  Proof using Hpreorder. unfold vcg.insertWstore. solve_related. Qed.
 
-  Lemma rel_insertWstore (w : World) (x : string) (v1 : V1) (v2 : V2) (Hv : RV w v1 v2) :
-    RelWstore RelUnit w (vcg.insertWstore x v1) (vcg.insertWstore x v2).
-  Proof using Hpreorder V1 V2 World acc RV.
-    unfold vcg.insertWstore.
-    intros post1 post2 Hpost store1 store2 Hstore.
-    apply (Hpost w ltac:(reflexivity) tt tt I).
-    apply rel_store_insert; assumption.
-  Qed.
+  #[export] Instance related_deleteWstore (w : World) (x : string) :
+    Related (RelWstore RelUnit) w (vcg.deleteWstore x) (vcg.deleteWstore x).
+  Proof using Hpreorder. unfold vcg.deleteWstore. solve_related. Qed.
 
-  Lemma rel_deleteWstore (w : World) (x : string) :
-    RelWstore RelUnit w (vcg.deleteWstore x) (vcg.deleteWstore x).
-  Proof using Hpreorder V1 V2 World acc RV.
-    unfold vcg.deleteWstore.
-    intros post1 post2 Hpost store1 store2 Hstore.
-    apply (Hpost w ltac:(reflexivity) tt tt I).
-    apply rel_store_delete; assumption.
-  Qed.
-
-  Lemma rel_restoreWstore (w : World) (x : string) (o1 : option V1) (o2 : option V2)
-    (Ho : RelOption RV w o1 o2) :
-    RelWstore RelUnit w (vcg.restoreWstore x o1) (vcg.restoreWstore x o2).
-  Proof using Hpreorder V1 V2 World acc RV.
-    destruct Ho; simpl.
-    - apply rel_deleteWstore.
-    - apply rel_insertWstore; assumption.
-  Qed.
+  #[export] Instance related_restoreWstore (w : World) (x : string) :
+    Related (RelOption RV ↣ RelWstore RelUnit) w (@vcg.restoreWstore V1 x) (@vcg.restoreWstore V2 x).
+  Proof using Hpreorder. unfold vcg.restoreWstore. solve_related. Qed.
 
   (* the verification condition generator *)
 
-  Lemma rel_exec_exp (e : PL.Exp) (w : World) :
-    RelWstore RV w (vcg.exec_exp LV1 e) (vcg.exec_exp LV2 e).
-  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc RV.
-    revert w.
-    induction e; intros w post1 post2 Hpost store1 store2 Hstore.
-    - (* Lit *)
-      simpl. eapply Hpost; eauto.
-      apply rel_lit.
-    - (* Var *)
-      simpl. eapply rel_lookupWstore; eauto.
-    - (* Add *)
-      simpl. eapply rel_bind; eauto.
-      intros w1 Hacc1 a1 a2 Ha.
-      eapply rel_bind with (RA := RV).
-      + apply IHe2.
-      + intros w2 Hacc2 b1 b2 Hb.
-        eapply rel_ret.
-        apply rel_add.
-        * eapply rel_weaken; eauto.
-        * exact Hb.
-  Qed.
+  #[export] Instance related_exec_exp (e : PL.Exp) :
+    forall w, Related (RelWstore RV) w (vcg.exec_exp LV1 e) (vcg.exec_exp LV2 e).
+  Proof using HLV Hpreorder Hweaken. induction e; intros w; simpl; solve_related. Qed.
 
-  Lemma rel_exec_stm (stm : PL.Stm) (w : World) :
-    RelWstore RV w (vcg.exec_stm LV1 stm) (vcg.exec_stm LV2 stm).
-  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc RV.
-    revert w.
-    induction stm; intros w; simpl.
-    - apply rel_exec_exp.
-    - eapply rel_bind.
-      + apply rel_exec_exp.
-      + intros w1 Hacc1 v1 v2 Hv.
-        eapply rel_bind.
-        * apply rel_lookupWstore_safe.
-        * intros w2 Hacc2 previous1 previous2 Hprevious.
-          eapply rel_bind.
-          -- apply rel_insertWstore. eapply rel_weaken; eauto.
-          -- intros w3 Hacc3 _ _ _.
-             eapply rel_bind.
-             ++ apply IHstm.
-             ++ intros w4 Hacc4 result1 result2 Hresult.
-                eapply rel_bind.
-                ** apply rel_restoreWstore.
-                   eapply (rel_option_weaken Hweaken); [| exact Hprevious]. eauto.
-                ** intros w5 Hacc5 _ _ _.
-                   eapply rel_ret.
-                   eapply rel_weaken; eauto.
-  Qed.
+  #[export] Instance related_exec_stm (stm : PL.Stm) :
+    forall w, Related (RelWstore RV) w (vcg.exec_stm LV1 stm) (vcg.exec_stm LV2 stm).
+  Proof using HLV Hpreorder Hweaken. induction stm; intros w; simpl; solve_related. Qed.
 
-  Lemma rel_wp (stm : PL.Stm) (w : World)
-    (post1 : V1 -> stringmap V1 -> Phoas.prop V1) (post2 : V2 -> stringmap V2 -> Phoas.prop V2)
-    (store1 : stringmap V1) (store2 : stringmap V2)
-    (Hpost : (□ (RelPost RV)) w post1 post2) (Hstore : RelStore RV w store1 store2) :
-    RelProp acc RV w (vcg.wp LV1 stm post1 store1) (vcg.wp LV2 stm post2 store2).
-  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc RV.
-    unfold vcg.wp.
-    eapply rel_exec_stm; eauto.
-  Qed.
+  #[export] Instance related_wp (stm : PL.Stm) (w : World) :
+    Related (□ (RelPost RV) ↣ RelStore RV ↣ RelProp acc RV) w (vcg.wp LV1 stm) (vcg.wp LV2 stm).
+  Proof using HLV Hpreorder Hweaken. unfold vcg.wp. solve_related. Qed.
+
+  #[export] Instance related_ignore_map (w : World) :
+    Related ((RV ↣ RelProp acc RV) ↣ RelPost RV) w (@vcg.ignore_map V1) (@vcg.ignore_map V2).
+  Proof. intros post1 post2 Hpost r1 r2 Hr store1 store2 _. exact (Hpost r1 r2 Hr). Qed.
 
   Lemma rel_vc (c : Foas.Contract) (w : World) :
     RelProp acc RV w (vcg.vc LV1 c) (vcg.vc LV2 c).
@@ -517,32 +638,17 @@ Section Vcg.
     destruct c as [forallVar pre prog arg result post].
     destruct prog as [functionName param body].
     simpl.
-    (* the logic variable of the contract *)
-    constructor.
-    intros v1 v2 w1 Hacc1 Hv.
-    constructor.
-    - (* precondition *)
-      apply rel_foas_to_phoas.
-      apply rel_store_singleton. exact Hv.
-    - (* weakest precondition of the body *)
-      apply rel_wp.
-      + (* postcondition: the forall variable and the result are in scope *)
-        intros w2 Hacc2 result1 result2 Hresult store1 store2 Hstore.
-        unfold vcg.ignore_map.
-        apply rel_foas_to_phoas.
-        apply rel_store_union; apply rel_store_singleton.
-        * eapply rel_weaken; eauto.
-        * exact Hresult.
-      + (* initial store *)
-        apply rel_store_singleton. exact Hv.
+    solve_related.
   Qed.
 
 End Vcg.
 
+#[export] Typeclasses Opaque RelStore RelPost RelWstore.
+
 
 
 (* ------------------------------------------------------------------ *)
-(* 3.5 Translation to HOAS and FOAS                                    *)
+(* 4.5 Translation to HOAS and FOAS                                    *)
 (* ------------------------------------------------------------------ *)
 
 Lemma rel_phoas_to_hoas_foas (Γ : stringmap PL.Value)
@@ -597,7 +703,7 @@ Qed.
 
 
 (* ------------------------------------------------------------------ *)
-(* 3.6 The generated verification conditions are related              *)
+(* 4.6 The generated verification conditions are related              *)
 (* ------------------------------------------------------------------ *)
 
 Theorem rel_vc_hoas_foas (c : Foas.Contract) : RelHoasFoas ∅ (vcg.vc_hoas c) (vcg.vc_foas c).
