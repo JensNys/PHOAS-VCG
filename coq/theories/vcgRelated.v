@@ -381,10 +381,6 @@ Section Vcg.
     Rel World (vcg.Wstore V1 A1) (vcg.Wstore V2 A2) :=
     (□ (RelPost RA)) ↣ RelStore RV ↣ RelProp acc RV.
 
-  Definition RelLift {A1 A2 B1 B2 : Set} (RA : Rel World A1 A2) (RB : Rel World B1 B2) :
-    Rel World (A1 -> vcg.Wstore V1 B1) (A2 -> vcg.Wstore V2 B2) :=
-    RA ↣ RelWstore RB.
-
   Lemma rel_ret {A1 A2 : Set} (RA : Rel World A1 A2) (w : World)
     (a1 : A1) (a2 : A2) (Ha : RA w a1 a2) :
     RelWstore RA w (vcg.ret a1) (vcg.ret a2).
@@ -396,10 +392,10 @@ Section Vcg.
   Lemma rel_bind {A1 A2 B1 B2 : Set} (RA : Rel World A1 A2) (RB : Rel World B1 B2) (w : World)
     (m1 : vcg.Wstore V1 A1) (m2 : vcg.Wstore V2 A2)
     (k1 : A1 -> vcg.Wstore V1 B1) (k2 : A2 -> vcg.Wstore V2 B2)
-    (Hm : RelWstore RA w m1 m2) (Hk : (□ (RelLift RA RB)) w k1 k2) :
+    (Hm : RelWstore RA w m1 m2) (Hk : (□ (RA ↣ RelWstore RB)) w k1 k2) :
     RelWstore RB w (vcg.bind m1 k1) (vcg.bind m2 k2).
   Proof using Hpreorder V1 V2 World acc RV.
-    unfold vcg.bind, RelWstore, RelLift, RelPost, RelFunc, RelBox in *.
+    unfold vcg.bind, RelWstore, RelPost, RelFunc, RelBox in *.
     intros post1 post2 Hpost store1 store2 Hstore.
     (* first run m, ... *)
     apply Hm; [| exact Hstore].

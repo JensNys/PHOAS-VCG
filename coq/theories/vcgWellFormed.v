@@ -361,9 +361,6 @@ Section Vcg.
   Definition WfWstore {A : Set} (wf_A : WF World A) : WF World (vcg.Wstore V A) :=
     (□ (WfPost wf_A)) ↣ WfStore wf_V ↣ WfProp acc wf_V.
 
-  Definition WfLift {A B : Set} (wf_A : WF World A) (wf_B : WF World B) : WF World (A -> vcg.Wstore V B) :=
-    wf_A ↣ WfWstore wf_B.
-
   Lemma wf_ret {A : Set} (wf_A : WF World A) (w : World) (a : A) (Ha : wf_A w a) :
     WfWstore wf_A w (vcg.ret a).
   Proof using Hpreorder V World acc wf_V.
@@ -373,10 +370,10 @@ Section Vcg.
 
   Lemma wf_bind {A B : Set} (wf_A : WF World A) (wf_B : WF World B) (w : World)
     (m : vcg.Wstore V A) (k : A -> vcg.Wstore V B)
-    (Hm : WfWstore wf_A w m) (Hk : (□ (WfLift wf_A wf_B)) w k) :
+    (Hm : WfWstore wf_A w m) (Hk : (□ (wf_A ↣ WfWstore wf_B)) w k) :
     WfWstore wf_B w (vcg.bind m k).
   Proof using Hpreorder V World acc wf_V.
-    unfold vcg.bind, WfWstore, WfLift, WfPost, WfFunc, WfBox in *.
+    unfold vcg.bind, WfWstore, WfPost, WfFunc, WfBox in *.
     intros post Hpost store Hstore.
     (* first run m, ... *)
     apply Hm; [| exact Hstore].
