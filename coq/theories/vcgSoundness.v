@@ -29,12 +29,12 @@ From Phoas Require Import programmingLanguage foas phoas hoas vcGen vcgWellForme
 (* 1. Related HOAS and FOAS propositions are equivalent               *)
 (* ------------------------------------------------------------------ *)
 
-Lemma rel_exp_interp_to_va_crash (Γ : stringmap PL.Value) (v : PL.Value) (e : PL.Exp) :
-  RelExp Γ v e -> PL.interp_exp Γ e = Some v.
+Lemma rel_arith_interp_to_va_crash (Γ : stringmap PL.Value) (v : PL.Value) (a : PL.Arith) :
+  RelArith Γ v a -> PL.interp_arith Γ a = Some v.
 Proof.
-  intro He.
-  induction He; simpl; eauto.
-  rewrite IHHe1, IHHe2. reflexivity.
+  intro Ha.
+  induction Ha; simpl; eauto.
+  rewrite IHHa1, IHHa2. reflexivity.
 Qed.
 
 Lemma semant_hoas_foas_env (Γ : stringmap PL.Value) (hoas_prop : Hoas.prop) (foas_prop : Foas.prop) :
@@ -50,7 +50,7 @@ Proof.
   - (* Or *) rewrite IHHrel1, IHHrel2. reflexivity.
   - (* Forall *) split; intros Hall v; apply H0, Hall.
   - (* Exists: same reasoning as Forall *) split; intros [v Hv]; exists v; apply H0, Hv.
-  - (* Cmp *) rewrite (rel_exp_interp_to_va_crash H), (rel_exp_interp_to_va_crash H0). reflexivity.
+  - (* Cmp *) rewrite (rel_arith_interp_to_va_crash H), (rel_arith_interp_to_va_crash H0). reflexivity.
 Qed.
 
 (* if a HOAS and FOAS proposition are related, then they are logically equivalent *)
@@ -95,11 +95,11 @@ Proof.
   apply (Hhoas pre_hoas prog post_hoas eq_refl inp res); assumption.
 Qed.
 
-Lemma rel_exp_interp_to_va_default (store : stringmap PL.Value) (e : PL.Exp)
-  (He : WfExp (dom store) e) :
-  RelExp store (Phoas.interp_to_va_default Phoas.valueLogicalValue e store) e.
+Lemma rel_arith_interp_to_va_default (store : stringmap PL.Value) (a : PL.Arith)
+  (Ha : WfArith (dom store) a) :
+  RelArith store (Phoas.interp_to_va_default Phoas.valueLogicalValue a store) a.
 Proof.
-  induction He; simpl.
+  induction Ha; simpl.
   - constructor.
   - apply elem_of_dom in H.
     destruct H as [v Hv].
@@ -130,8 +130,8 @@ Proof.
     apply IHp.
     rewrite dom_insert_L, union_comm_L.
     assumption.
-  - apply rel_exp_interp_to_va_default; assumption.
-  - apply rel_exp_interp_to_va_default; assumption.
+  - apply rel_arith_interp_to_va_default; assumption.
+  - apply rel_arith_interp_to_va_default; assumption.
 Qed.
 
 Lemma rel_contract_foas_to_hoas (c : Foas.Contract) (Hc : Foas_wf.WfContract c) :

@@ -369,52 +369,52 @@ Definition RelStore {World V1 V2 : Set} (RV : Rel World V1 V2) :
 (* ------------------------------------------------------------------ *)
 
 (* a value and an expression that evaluates to it in Γ *)
-Inductive RelExp (Γ : stringmap PL.Value) : PL.Value -> PL.Exp -> Prop :=
+Inductive RelArith (Γ : stringmap PL.Value) : PL.Value -> PL.Arith -> Prop :=
   | RelLit n :
-      RelExp Γ n (PL.Lit n)
+      RelArith Γ n (PL.Lit n)
   | RelVar x v :
-      Γ !! x = Some v -> RelExp Γ v (PL.Var x)
-  | RelAdd v1 v2 e1 e2 :
-      RelExp Γ v1 e1 -> RelExp Γ v2 e2 -> RelExp Γ (Z.add v1 v2) (PL.Add e1 e2).
+      Γ !! x = Some v -> RelArith Γ v (PL.Var x)
+  | RelAdd v1 v2 a1 a2 :
+      RelArith Γ v1 a1 -> RelArith Γ v2 a2 -> RelArith Γ (Z.add v1 v2) (PL.Add a1 a2).
 
-(* Relating values to readers [R PL.Exp]: in every larger store, the reader,
+(* Relating values to readers [R PL.Arith]: in every larger store, the reader,
    run in the scope of that store, gives an expression related to the value.
    Quantifying over larger stores makes [RelReader] closed under weakening. *)
-Definition RelReader : Rel (stringmap PL.Value) PL.Value (Phoas.R PL.Exp) :=
-  fun Γ v m => forall Γ', Γ ⊆ Γ' -> RelExp Γ' v (m (dom Γ')).
+Definition RelReader : Rel (stringmap PL.Value) PL.Value (Phoas.R PL.Arith) :=
+  fun Γ v m => forall Γ', Γ ⊆ Γ' -> RelArith Γ' v (m (dom Γ')).
 
-Lemma rel_lit_exp (Γ : stringmap PL.Value) (n : PL.Value) :
-  RelExp Γ (Phoas.valueLogicalValue.(Phoas.lit) n) (Phoas.expLogicalValue.(Phoas.lit) n).
+Lemma rel_lit_arith (Γ : stringmap PL.Value) (n : PL.Value) :
+  RelArith Γ (Phoas.valueLogicalValue.(Phoas.lit) n) (Phoas.arithLogicalValue.(Phoas.lit) n).
 Proof.
   constructor.
 Qed.
 
-Lemma rel_add_exp (Γ : stringmap PL.Value) (a1 : PL.Value) (a2 : PL.Exp) (b1 : PL.Value) (b2 : PL.Exp) :
-  RelExp Γ a1 a2 -> RelExp Γ b1 b2 ->
-  RelExp Γ (Phoas.valueLogicalValue.(Phoas.add) a1 b1) (Phoas.expLogicalValue.(Phoas.add) a2 b2).
+Lemma rel_add_arith (Γ : stringmap PL.Value) (a1 : PL.Value) (a2 : PL.Arith) (b1 : PL.Value) (b2 : PL.Arith) :
+  RelArith Γ a1 a2 -> RelArith Γ b1 b2 ->
+  RelArith Γ (Phoas.valueLogicalValue.(Phoas.add) a1 b1) (Phoas.arithLogicalValue.(Phoas.add) a2 b2).
 Proof.
   intros Ha Hb.
   constructor; assumption.
 Qed.
 
-#[export] Instance rel_lv_exp : RelLogicalValue Phoas.valueLogicalValue Phoas.expLogicalValue RelExp := {
-  rel_lit := rel_lit_exp;
-  rel_add := rel_add_exp
+#[export] Instance rel_lv_arith : RelLogicalValue Phoas.valueLogicalValue Phoas.arithLogicalValue RelArith := {
+  rel_lit := rel_lit_arith;
+  rel_add := rel_add_arith
 }.
 
-Lemma rel_weaken_exp (Γ Γ' : stringmap PL.Value) (v : PL.Value) (e : PL.Exp) :
-  Γ ⊆ Γ' -> RelExp Γ v e -> RelExp Γ' v e.
+Lemma rel_weaken_arith (Γ Γ' : stringmap PL.Value) (v : PL.Value) (a : PL.Arith) :
+  Γ ⊆ Γ' -> RelArith Γ v a -> RelArith Γ' v a.
 Proof.
-  intros Hsub He.
-  induction He.
+  intros Hsub Ha.
+  induction Ha.
   - constructor.
   - (* a lookup that succeeds in Γ also succeeds in the larger Γ' *)
     constructor. eapply lookup_weaken; eassumption.
   - constructor; assumption.
 Qed.
 
-#[export] Instance rel_weakening_exp : RelWeakening subseteq RelExp := {
-  rel_weaken := rel_weaken_exp
+#[export] Instance rel_weakening_arith : RelWeakening subseteq RelArith := {
+  rel_weaken := rel_weaken_arith
 }.
 
 Lemma rel_lit_reader (Γ : stringmap PL.Value) (n : PL.Value) :
@@ -424,7 +424,7 @@ Proof.
   constructor.
 Qed.
 
-Lemma rel_add_reader (Γ : stringmap PL.Value) (a1 : PL.Value) (a2 : Phoas.R PL.Exp) (b1 : PL.Value) (b2 : Phoas.R PL.Exp) :
+Lemma rel_add_reader (Γ : stringmap PL.Value) (a1 : PL.Value) (a2 : Phoas.R PL.Arith) (b1 : PL.Value) (b2 : Phoas.R PL.Arith) :
   RelReader Γ a1 a2 -> RelReader Γ b1 b2 ->
   RelReader Γ (Phoas.valueLogicalValue.(Phoas.add) a1 b1) (Phoas.R_logicVariable.(Phoas.add) a2 b2).
 Proof.
@@ -438,7 +438,7 @@ Qed.
 }.
 
 (* [RelReader] is closed under weakening by construction *)
-Lemma rel_weaken_reader (Γ Γ' : stringmap PL.Value) (v : PL.Value) (m : Phoas.R PL.Exp) :
+Lemma rel_weaken_reader (Γ Γ' : stringmap PL.Value) (v : PL.Value) (m : Phoas.R PL.Arith) :
   Γ ⊆ Γ' -> RelReader Γ v m -> RelReader Γ' v m.
 Proof.
   intros Hsub Hm Γ'' Hsub'.
@@ -474,8 +474,8 @@ Inductive RelHoasFoas : Rel (stringmap PL.Value) Hoas.prop Foas.prop :=
   | RhfExists Γ (f : PL.Value -> Hoas.prop) (x : string) (body : Foas.prop) :
       (forall v, RelHoasFoas (<[x := v]> Γ) (f v) body) ->
       RelHoasFoas Γ (Hoas.Exists f) (Foas.Exists x body)
-  | RhfCmp Γ r (a1 : PL.Value) (a2 : PL.Exp) (b1 : PL.Value) (b2 : PL.Exp) :
-      RelExp Γ a1 a2 -> RelExp Γ b1 b2 ->
+  | RhfCmp Γ r (a1 : PL.Value) (a2 : PL.Arith) (b1 : PL.Value) (b2 : PL.Arith) :
+      RelArith Γ a1 a2 -> RelArith Γ b1 b2 ->
       RelHoasFoas Γ (Hoas.Cmp r a1 b1) (Foas.Cmp r a2 b2).
 
 
@@ -553,13 +553,13 @@ Section Vcg.
 
   (* translation from FOAS *)
 
-  #[export] Instance related_interp_to_va_default (e : PL.Exp) (w : World) :
-    Related (RelStore RV ↣ RV) w (Phoas.interp_to_va_default LV1 e) (Phoas.interp_to_va_default LV2 e).
-  Proof using HLV. induction e; simpl; solve_related. Qed.
+  #[export] Instance related_interp_to_va_default (a : PL.Arith) (w : World) :
+    Related (RelStore RV ↣ RV) w (Phoas.interp_to_va_default LV1 a) (Phoas.interp_to_va_default LV2 a).
+  Proof using HLV. induction a; simpl; solve_related. Qed.
 
-  #[export] Instance related_interp_to_va_crash (e : PL.Exp) (w : World) :
-    Related (RelStore RV ↣ RelOption RV) w (Phoas.interp_to_va_crash LV1 e) (Phoas.interp_to_va_crash LV2 e).
-  Proof using HLV. induction e; simpl; solve_related. Qed.
+  #[export] Instance related_interp_to_va_crash (a : PL.Arith) (w : World) :
+    Related (RelStore RV ↣ RelOption RV) w (Phoas.interp_to_va_crash LV1 a) (Phoas.interp_to_va_crash LV2 a).
+  Proof using HLV. induction a; simpl; solve_related. Qed.
 
   #[export] Instance related_foas_to_phoas (p : Foas.prop) :
     forall w, Related (RelStore RV ↣ RelProp acc RV) w (Phoas.foas_to_phoas LV1 p) (Phoas.foas_to_phoas LV2 p).
@@ -616,9 +616,9 @@ Section Vcg.
 
   (* the verification condition generator *)
 
-  #[export] Instance related_exec_exp (e : PL.Exp) :
-    forall w, Related (RelWstore RV) w (vcg.exec_exp LV1 e) (vcg.exec_exp LV2 e).
-  Proof using HLV Hpreorder Hweaken. induction e; intros w; simpl; solve_related. Qed.
+  #[export] Instance related_exec_arith (a : PL.Arith) :
+    forall w, Related (RelWstore RV) w (vcg.exec_arith LV1 a) (vcg.exec_arith LV2 a).
+  Proof using HLV Hpreorder Hweaken. induction a; intros w; simpl; solve_related. Qed.
 
   #[export] Instance related_exec_stm (stm : PL.Stm) :
     forall w, Related (RelWstore RV) w (vcg.exec_stm LV1 stm) (vcg.exec_stm LV2 stm).
@@ -652,7 +652,7 @@ End Vcg.
 (* ------------------------------------------------------------------ *)
 
 Lemma rel_phoas_to_hoas_foas (Γ : stringmap PL.Value)
-  (p1 : Phoas.prop PL.Value) (p2 : Phoas.prop (Phoas.R PL.Exp))
+  (p1 : Phoas.prop PL.Value) (p2 : Phoas.prop (Phoas.R PL.Arith))
   (Hp : RelProp subseteq RelReader Γ p1 p2) :
   RelHoasFoas Γ (Hoas.phoas_to_hoas p1) (Phoas.phoas_to_foas (dom Γ) p2).
 Proof.

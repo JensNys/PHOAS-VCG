@@ -65,8 +65,8 @@ Inductive prop (A : Set) : Set :=
   cmp := semant_Relop
   }.
 
-  Fixpoint interp_to_va_default (V : Set) (VA: LogicalValue V) (e : PL.Exp) (store:stringmap V)  : V :=
-    match e with
+  Fixpoint interp_to_va_default (V : Set) (VA: LogicalValue V) (a : PL.Arith) (store:stringmap V)  : V :=
+    match a with
       |PL.Lit n => lit n
       
       |PL.Var x => match (lookup x store) with
@@ -77,8 +77,8 @@ Inductive prop (A : Set) : Set :=
       | PL.Add l r=> add (interp_to_va_default VA l store) (interp_to_va_default VA r store)
     end.
     
-    Fixpoint interp_to_va_crash (V : Set) (VA: LogicalValue V) (e : PL.Exp) (store:stringmap V) : option V :=
-    match e with
+    Fixpoint interp_to_va_crash (V : Set) (VA: LogicalValue V) (a : PL.Arith) (store:stringmap V) : option V :=
+    match a with
     | PL.Lit n => Some (lit n)
     | PL.Var x => lookup x store
     | PL.Add l r =>
@@ -92,7 +92,7 @@ Inductive prop (A : Set) : Set :=
         end
     end.
 
-  #[global] Instance expLogicalValue : LogicalValue PL.Exp :=
+  #[global] Instance arithLogicalValue : LogicalValue PL.Arith :=
   {
   lit := PL.Lit;
   add := PL.Add
@@ -145,7 +145,7 @@ Inductive prop (A : Set) : Set :=
   Definition bind (A B:Set) (m : R A) (k : A->R B) : R B :=
      fun r => k (m r) r.
   
-  #[global] Instance R_logicVariable : Phoas.LogicalValue (R PL.Exp) :=
+  #[global] Instance R_logicVariable : Phoas.LogicalValue (R PL.Arith) :=
     {
     lit i:= ret (PL.Lit i);
     add x y := bind x (fun v1 =>
@@ -154,9 +154,9 @@ Inductive prop (A : Set) : Set :=
     }.
 
 
-  (* The variables of the PHOAS proposition are readers [R PL.Exp]: expressions
+  (* The variables of the PHOAS proposition are readers [R PL.Arith]: expressions
      that are computed from the set of variable names in scope. *)
-  Fixpoint phoas_to_foas (Γ : stringset) (p : Phoas.prop (R PL.Exp)) : Foas.prop :=
+  Fixpoint phoas_to_foas (Γ : stringset) (p : Phoas.prop (R PL.Arith)) : Foas.prop :=
     match p with
     | Phoas.T _ => Foas.T
     | Phoas.F _ => Foas.F
@@ -184,7 +184,7 @@ Inductive prop (A : Set) : Set :=
 
   
 
-     Definition exampleInverse : phoas_to_foas ∅ (@foas_to_phoas (R PL.Exp) R_logicVariable example (empty : stringmap (R PL.Exp)) ) = example.
+     Definition exampleInverse : phoas_to_foas ∅ (@foas_to_phoas (R PL.Arith) R_logicVariable example (empty : stringmap (R PL.Arith)) ) = example.
      Proof.
      
      vm_compute. reflexivity.  

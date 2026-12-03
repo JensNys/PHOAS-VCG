@@ -137,46 +137,46 @@ Definition WfStore {World V : Set} (wf_V : WF World V) : WF World (stringmap V) 
 (* ------------------------------------------------------------------ *)
 
 (* expressions whose variables are in scope *)
-Definition WfExp : WF stringset PL.Exp :=
-  fun Γ e => PL.wfexp Γ e.
+Definition WfArith : WF stringset PL.Arith :=
+  fun Γ a => PL.wfarith Γ a.
 
 (* A reader is well-formed in Γ if it produces a well-formed expression in
    every larger scope. Quantifying over all larger scopes makes [WfReader]
    closed under weakening (a reader may compute something different in a
    larger scope). *)
-Definition WfReader : WF stringset (Phoas.R PL.Exp) :=
-  fun Γ m => forall Γ', Γ ⊆ Γ' -> WfExp Γ' (m Γ').
+Definition WfReader : WF stringset (Phoas.R PL.Arith) :=
+  fun Γ m => forall Γ', Γ ⊆ Γ' -> WfArith Γ' (m Γ').
 
-Lemma wf_lit_exp (Γ : stringset) (n : PL.Value) :
-  WfExp Γ (Phoas.expLogicalValue.(Phoas.lit) n).
+Lemma wf_lit_arith (Γ : stringset) (n : PL.Value) :
+  WfArith Γ (Phoas.arithLogicalValue.(Phoas.lit) n).
 Proof.
   constructor.
 Qed.
 
-Lemma wf_add_exp (Γ : stringset) (a b : PL.Exp) :
-  WfExp Γ a -> WfExp Γ b -> WfExp Γ (Phoas.expLogicalValue.(Phoas.add) a b).
+Lemma wf_add_arith (Γ : stringset) (a b : PL.Arith) :
+  WfArith Γ a -> WfArith Γ b -> WfArith Γ (Phoas.arithLogicalValue.(Phoas.add) a b).
 Proof.
   intros Ha Hb.
   constructor; assumption.
 Qed.
 
-#[export] Instance wf_lv_exp : WfLogicalValue Phoas.expLogicalValue WfExp := {
-  wf_lit := wf_lit_exp;
-  wf_add := wf_add_exp
+#[export] Instance wf_lv_arith : WfLogicalValue Phoas.arithLogicalValue WfArith := {
+  wf_lit := wf_lit_arith;
+  wf_add := wf_add_arith
 }.
 
-Lemma wf_weaken_exp (Γ Γ' : stringset) (e : PL.Exp) :
-  Γ ⊆ Γ' -> WfExp Γ e -> WfExp Γ' e.
+Lemma wf_weaken_arith (Γ Γ' : stringset) (a : PL.Arith) :
+  Γ ⊆ Γ' -> WfArith Γ a -> WfArith Γ' a.
 Proof.
-  intros Hsub He.
-  induction He.
+  intros Hsub Ha.
+  induction Ha.
   - constructor.
   - constructor. set_solver.
   - constructor; assumption.
 Qed.
 
-#[export] Instance wf_weakening_exp : WfWeakening subseteq WfExp := {
-  wf_weaken := wf_weaken_exp
+#[export] Instance wf_weakening_arith : WfWeakening subseteq WfArith := {
+  wf_weaken := wf_weaken_arith
 }.
 
 Lemma wf_lit_reader (Γ : stringset) (n : PL.Value) :
@@ -186,7 +186,7 @@ Proof.
   constructor.
 Qed.
 
-Lemma wf_add_reader (Γ : stringset) (a b : Phoas.R PL.Exp) :
+Lemma wf_add_reader (Γ : stringset) (a b : Phoas.R PL.Arith) :
   WfReader Γ a -> WfReader Γ b -> WfReader Γ (Phoas.R_logicVariable.(Phoas.add) a b).
 Proof.
   intros Ha Hb Γ' Hsub.
@@ -199,7 +199,7 @@ Qed.
 }.
 
 (* [WfReader] is closed under weakening by construction *)
-Lemma wf_weaken_reader (Γ Γ' : stringset) (m : Phoas.R PL.Exp) :
+Lemma wf_weaken_reader (Γ Γ' : stringset) (m : Phoas.R PL.Arith) :
   Γ ⊆ Γ' -> WfReader Γ m -> WfReader Γ' m.
 Proof.
   intros Hsub Hm Γ'' Hsub'.
@@ -228,7 +228,7 @@ Module Foas_wf.
         WfProp (Γ ∪ {[x]}) body -> WfProp Γ (Foas.Forall x body)
     | WfExists (x : string) (body : Foas.prop) :
         WfProp (Γ ∪ {[x]}) body -> WfProp Γ (Foas.Exists x body)
-    | WfCmp r a b : WfExp Γ a -> WfExp Γ b -> WfProp Γ (Foas.Cmp r a b).
+    | WfCmp r a b : WfArith Γ a -> WfArith Γ b -> WfProp Γ (Foas.Cmp r a b).
 
   Definition WfContract (c : Foas.Contract) : Prop :=
     match c with
@@ -304,26 +304,26 @@ Section Vcg.
 
   (* translation from FOAS *)
 
-  Lemma wf_interp_to_va_default (e : PL.Exp) (w : World) (store : stringmap V)
+  Lemma wf_interp_to_va_default (a : PL.Arith) (w : World) (store : stringmap V)
     (Hstore : WfStore wf_V w store) :
-    wf_V w (Phoas.interp_to_va_default LV e store).
+    wf_V w (Phoas.interp_to_va_default LV a store).
   Proof using HLV LV V World wf_V.
-    induction e; simpl.
+    induction a; simpl.
     - apply wf_lit.
     - (* if x is in the store, its value is well-formed; otherwise we default to lit 0 *)
       destruct (Hstore x); [apply wf_lit | assumption].
     - apply wf_add; assumption.
   Qed.
 
-  Lemma wf_interp_to_va_crash (e : PL.Exp) (w : World) (store : stringmap V)
+  Lemma wf_interp_to_va_crash (a : PL.Arith) (w : World) (store : stringmap V)
     (Hstore : WfStore wf_V w store) :
-    WfOption wf_V w (Phoas.interp_to_va_crash LV e store).
+    WfOption wf_V w (Phoas.interp_to_va_crash LV a store).
   Proof using HLV LV V World wf_V.
-    induction e; simpl.
+    induction a; simpl.
     - constructor. apply wf_lit.
     - apply Hstore.
-    - destruct IHe1; [constructor |].
-      destruct IHe2; [constructor |].
+    - destruct IHa1; [constructor |].
+      destruct IHa2; [constructor |].
       constructor. apply wf_add; assumption.
   Qed.
 
@@ -430,11 +430,11 @@ Section Vcg.
 
   (* the verification condition generator *)
 
-  Lemma wf_exec_exp (e : PL.Exp) (w : World) :
-    WfWstore wf_V w (vcg.exec_exp LV e).
+  Lemma wf_exec_arith (a : PL.Arith) (w : World) :
+    WfWstore wf_V w (vcg.exec_arith LV a).
   Proof using HLV Hpreorder Hweaken LV V World acc wf_V.
     revert w.
-    induction e; intros w post Hpost store Hstore.
+    induction a; intros w post Hpost store Hstore.
     - (* Lit *)
       simpl. eapply Hpost; eauto.
       apply wf_lit.
@@ -444,7 +444,7 @@ Section Vcg.
       simpl. eapply wf_bind; eauto.
       intros w1 Hacc1 a Ha.
       eapply wf_bind with (wf_A := wf_V).
-      + apply IHe2.
+      + apply IHa2.
       + intros w2 Hacc2 b Hb.
         eapply wf_ret.
         apply wf_add.
@@ -457,9 +457,9 @@ Section Vcg.
   Proof using HLV Hpreorder Hweaken LV V World acc wf_V.
     revert w.
     induction stm; intros w; simpl.
-    - apply wf_exec_exp.
+    - apply wf_exec_arith.
     - eapply wf_bind.
-      + apply wf_exec_exp.
+      + apply wf_exec_arith.
       + intros w1 Hacc1 v Hv.
         eapply wf_bind.
         * apply wf_lookupWstore_safe.
@@ -521,7 +521,7 @@ End Vcg.
 (* 3.5 Translation to FOAS                                             *)
 (* ------------------------------------------------------------------ *)
 
-Lemma wf_phoas_to_foas (Γ : stringset) (p : Phoas.prop (Phoas.R PL.Exp))
+Lemma wf_phoas_to_foas (Γ : stringset) (p : Phoas.prop (Phoas.R PL.Arith))
   (Hp : WfProp subseteq WfReader Γ p) :
   Foas_wf.WfProp Γ (Phoas.phoas_to_foas Γ p).
 Proof.

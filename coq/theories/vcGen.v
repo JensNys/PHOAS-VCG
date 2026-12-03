@@ -54,12 +54,12 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
   | Some v => insertWstore varname v
   end.
 
-  Fixpoint exec_exp (V:Set) (VA : Phoas.LogicalValue V) (e : PL.Exp) : (Wstore V V):= 
-  match e with
+  Fixpoint exec_arith (V:Set) (VA : Phoas.LogicalValue V) (a : PL.Arith) : (Wstore V V):= 
+  match a with
   | PL.Lit n => ret (VA.(Phoas.lit) n)
   | PL.Var x => lookupWstore x
-  | PL.Add e1 e2 => bind (exec_exp VA e1)  (fun x =>
-                    bind (exec_exp VA e2)  (fun y =>
+  | PL.Add a1 a2 => bind (exec_arith VA a1)  (fun x =>
+                    bind (exec_arith VA a2)  (fun y =>
                     ret (VA.(Phoas.add) x y)
   
   ))
@@ -67,8 +67,8 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
 
   Fixpoint exec_stm (V:Set) (VA : Phoas.LogicalValue V) (stm : PL.Stm) : (Wstore V V):= 
   match stm with
-  | PL.Expr e => exec_exp VA e
-  | PL.Let var e body => bind (exec_exp VA e)                    (fun  x =>
+  | PL.Expr a => exec_arith VA a
+  | PL.Let var a body => bind (exec_arith VA a)                    (fun  x =>
                          bind (lookupWstore_safe var)            (fun  previous =>
                          bind (insertWstore var x)               (fun _ =>
                          bind (exec_stm VA body)                 (fun result =>

@@ -40,15 +40,15 @@ Definition semant_Relop (r:Relop) : Z->Z->Prop :=
 (* Defines the syntax and semantics for the object language. The semantics is given both by a big step semantics relation and an interpreter.*)
 Module PL.
 Definition Value := Z.
-Inductive Exp : Set :=
+Inductive Arith : Set :=
   | Lit (n : Value)
   | Var (x : string)
-  | Add (e1 e2 : Exp).
+  | Add (a1 a2 : Arith).
 (* Value is an alias for Z, so read number literals in Lit as Z *)
 Arguments Lit _%_Z.
 Inductive Stm : Set :=
-  | Expr (e : Exp)
-  | Let (var:string) (e : Exp) (body:Stm).
+  | Expr (a : Arith)
+  | Let (var:string) (a : Arith) (body:Stm).
 Inductive Prog : Set :=
   | Fun (functionName : string) (param : string) (body : Stm).
   
@@ -57,34 +57,34 @@ The disadvantage of big step semantics is that it doesn't give a semantics to no
 Since a contract and it postcondition makes a statement about terminating programs (If a program terminates with result r, {P} program {r.Q} holds). angelic/demonic choice determines whether a contract holds for non-terminating programs by either making the weakest precondition true or false.
 therefore in our case i don't think we have a need for a small-step semantics. *)
 
-(* Z_scope only around evalExp: in evalStm, [*] must stay the product type *)
+(* Z_scope only around evalArith: in evalStm, [*] must stay the product type *)
 Local Open Scope Z_scope.
 
 (* big step semantics for expressions *)
-Inductive evalExp (store : stringmap Value) :
-    Exp -> Value -> Prop :=
+Inductive evalArith (store : stringmap Value) :
+    Arith -> Value -> Prop :=
   | EvalLit n :
-      evalExp store (Lit n) n
+      evalArith store (Lit n) n
   | EvalVar x v :
       lookup x store = Some v ->
-      evalExp store (Var x) v
+      evalArith store (Var x) v
   | EvalAdd a b v1 v2 :
-      evalExp store a v1 ->
-      evalExp store b v2 ->
-      evalExp store (Add a b) (v1 + v2).
+      evalArith store a v1 ->
+      evalArith store b v2 ->
+      evalArith store (Add a b) (v1 + v2).
 
 Local Close Scope Z_scope.
 
 (* big step semantics for statements *)
 Inductive evalStm (store : stringmap Value) :
     Stm -> Value * stringmap Value -> Prop :=
-  | EvalExpr e v :
-      evalExp store e v ->
-      evalStm store (Expr e) (v, store)
-  | EvalLet x e body v result store' :
-      evalExp store e v ->
+  | EvalExpr a v :
+      evalArith store a v ->
+      evalStm store (Expr a) (v, store)
+  | EvalLet x a body v result store' :
+      evalArith store a v ->
       evalStm (<[x := v]> store) body (result, store') ->
-      evalStm store (Let x e body) (result, delete x store').
+      evalStm store (Let x a body) (result, delete x store').
 
 (* big step semantics for programs *)
 Inductive evalProg : Prog -> Value -> Value -> Prop :=
@@ -92,22 +92,22 @@ Inductive evalProg : Prog -> Value -> Value -> Prop :=
       evalStm {[param := input]} body (result, store') ->
       evalProg (Fun f param body) input result.
 
-Inductive wfexp (Γ : stringset) : Exp -> Prop :=
+Inductive wfarith (Γ : stringset) : Arith -> Prop :=
 | WfLit n :
-  wfexp Γ (Lit n)
+  wfarith Γ (Lit n)
 | WfVar x :
   x ∈ Γ ->
-  wfexp Γ (Var x)
-| WfAdd e1 e2 :
-  wfexp Γ e1 ->
-  wfexp Γ e2 ->
-  wfexp Γ (Add e1 e2).
+  wfarith Γ (Var x)
+| WfAdd a1 a2 :
+  wfarith Γ a1 ->
+  wfarith Γ a2 ->
+  wfarith Γ (Add a1 a2).
 
 
 
 Inductive wfStm (Γ : stringset)  : Stm -> Prop :=
-  | WfExpr (e : Exp) :  wfexp Γ e -> wfStm Γ (Expr e)
-  | WfLet (var:string) (e : Exp) (body:Stm) : wfexp Γ e -> wfStm (union Γ (singleton var)) body-> wfStm Γ (Let var e body) .
+  | WfExpr (a : Arith) :  wfarith Γ a -> wfStm Γ (Expr a)
+  | WfLet (var:string) (a : Arith) (body:Stm) : wfarith Γ a -> wfStm (union Γ (singleton var)) body-> wfStm Γ (Let var a body) .
 
 
 Inductive wfProg : Prog -> Prop :=
@@ -135,12 +135,12 @@ intros x H.
 
 
   (* interpreter for expressions over values; crashes (None) on unbound variables *)
-  Fixpoint interp_exp (store : stringmap Value) (e : Exp) : option Value :=
-    match e with
+  Fixpoint interp_arith (store : stringmap Value) (a : Arith) : option Value :=
+    match a with
     | Lit n => Some n
     | Var x => store !! x
     | Add l r =>
-        match interp_exp store l, interp_exp store r with
+        match interp_arith store l, interp_arith store r with
         | Some lv, Some rv => Some (Z.add lv rv)
         | _, _ => None
         end
