@@ -614,6 +614,15 @@ Section Vcg.
     Related (RelOption RV ↣ RelWstore RelUnit) w (@vcg.restoreWstore V1 x) (@vcg.restoreWstore V2 x).
   Proof using Hpreorder. unfold vcg.restoreWstore. solve_related. Qed.
 
+  #[export] Instance related_assumeWstore (w : World) :
+    Related (RelProp acc RV ↣ RelWstore RelUnit) w (@vcg.assumeWstore V1) (@vcg.assumeWstore V2).
+  Proof using Hpreorder. unfold vcg.assumeWstore. solve_related. Qed.
+
+  #[export] Instance related_demonicWstore {A1 A2 : Set} (RA : Rel World A1 A2) (w : World) :
+    Related (RelWstore RA ↣ RelWstore RA ↣ RelWstore RA) w
+      (@vcg.demonicWstore V1 A1) (@vcg.demonicWstore V2 A2).
+  Proof. unfold vcg.demonicWstore. solve_related. Qed.
+
   (* the verification condition generator *)
 
   #[export] Instance related_exec_arith (a : PL.Arith) :

@@ -61,6 +61,32 @@ change (Foas.semant vc).
      lia.
   Qed.
 
+  (* positive(x) = if x > 0 then x + 1 else 1 *)
+  Definition positive : PL.Prog :=
+    PL.Fun "positive" "x"
+      (PL.If GreaterThan (PL.Var "x") (PL.Lit 0)
+         (PL.Expr (PL.Add (PL.Var "x") (PL.Lit 1)))
+         (PL.Expr (PL.Lit 1))).
+
+  (* forall x, x >= 0 -> positive(x) = result -> result > 0 *)
+  Definition positive_contract : Foas.Contract :=
+    Foas.MkContract "x"
+      (Foas.Cmp GreaterThanEqual (PL.Var "x") (PL.Lit 0))
+      positive "x" "result"
+      (Foas.Cmp GreaterThan (PL.Var "result") (PL.Lit 0)).
+
+  (* forall x, x >= 0 -> (x > 0 -> x + 1 > 0) /\ ((x > 0 -> False) -> 1 > 0) *)
+  Compute vcg.vc_foas positive_contract.
+
+  Example positive_vc : Foas.semant (vcg.vc_foas positive_contract).
+  Proof.
+  let vc := eval vm_compute in (vcg.vc_foas positive_contract) in
+change (Foas.semant vc).
+    unfold Foas.semant; cbn. intros arg Hpre;
+    rewrite !lookup_insert_eq in *; cbn in *.
+    split; intros; lia.
+  Qed.
+
 
 
 

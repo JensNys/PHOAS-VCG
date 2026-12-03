@@ -428,6 +428,25 @@ Section Vcg.
     - apply wf_insertWstore; assumption.
   Qed.
 
+  Lemma wf_assumeWstore (w : World) (p : Phoas.prop V) (Hp : WfProp acc wf_V w p) :
+    WfWstore WfUnit w (vcg.assumeWstore p).
+  Proof using Hpreorder V World acc wf_V.
+    unfold vcg.assumeWstore.
+    intros post Hpost store Hstore.
+    constructor; [exact Hp |].
+    apply (Hpost w ltac:(reflexivity) tt I).
+    exact Hstore.
+  Qed.
+
+  Lemma wf_demonicWstore {A : Set} (wf_A : WF World A) (w : World)
+    (m1 m2 : vcg.Wstore V A) (Hm1 : WfWstore wf_A w m1) (Hm2 : WfWstore wf_A w m2) :
+    WfWstore wf_A w (vcg.demonicWstore m1 m2).
+  Proof using Hpreorder V World acc wf_V.
+    unfold vcg.demonicWstore.
+    intros post Hpost store Hstore.
+    constructor; [apply Hm1 | apply Hm2]; assumption.
+  Qed.
+
   (* the verification condition generator *)
 
   Lemma wf_exec_arith (a : PL.Arith) (w : World) :
@@ -476,6 +495,21 @@ Section Vcg.
                 ** intros w5 Hacc5 _ _.
                    eapply wf_ret.
                    eapply wf_weaken; eauto.
+    - eapply wf_bind; [apply wf_exec_arith |].
+      intros w1 Hacc1 v1 Hv1.
+      eapply wf_bind; [apply wf_exec_arith |].
+      intros w2 Hacc2 v2 Hv2.
+      assert (Hcmp : WfProp acc wf_V w2 (Phoas.Cmp r v1 v2))
+        by (constructor; [eapply wf_weaken; eauto | exact Hv2]).
+      apply wf_demonicWstore.
+      + (* the condition holds *)
+        eapply wf_bind.
+        * apply wf_assumeWstore. exact Hcmp.
+        * intros w3 Hacc3 _ _. apply IHstm1.
+      + (* the condition does not hold *)
+        eapply wf_bind.
+        * apply wf_assumeWstore. constructor; [exact Hcmp | constructor].
+        * intros w3 Hacc3 _ _. apply IHstm2.
   Qed.
 
   Lemma wf_wp (stm : PL.Stm) (w : World)

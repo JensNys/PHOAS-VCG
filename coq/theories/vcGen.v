@@ -65,6 +65,14 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
   ))
   end.
 
+  (* continue only under the assumption p *)
+  Definition assumeWstore (V : Set) (p : Phoas.prop V) : Wstore V unit :=
+  fun post store => Phoas.Implies p (post tt store).
+
+  (* both computations have to satisfy the postcondition *)
+  Definition demonicWstore (V A : Set) (m1 m2 : Wstore V A) : Wstore V A :=
+  fun post store => Phoas.And (m1 post store) (m2 post store).
+
   Fixpoint exec_stm (V:Set) (VA : Phoas.LogicalValue V) (stm : PL.Stm) : (Wstore V V):= 
   match stm with
   | PL.Expr a => exec_arith VA a
@@ -76,6 +84,13 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
                          ret result
                          
                          )))))
+  | PL.If r a1 a2 s1 s2 => bind (exec_arith VA a1) (fun v1 =>
+                           bind (exec_arith VA a2) (fun v2 =>
+                           demonicWstore
+                             (bind (assumeWstore (Phoas.Cmp r v1 v2)) (fun _ =>
+                              exec_stm VA s1))
+                             (bind (assumeWstore (Phoas.Implies (Phoas.Cmp r v1 v2) (Phoas.F V))) (fun _ =>
+                              exec_stm VA s2))))
   end.
 
   Definition wp (V:Set) (VA : Phoas.LogicalValue V) (stm : PL.Stm) (post : V -> stringmap V -> Phoas.prop V)  (initStore : stringmap V) : Phoas.prop V :=

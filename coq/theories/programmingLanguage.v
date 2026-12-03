@@ -48,7 +48,9 @@ Inductive Arith : Set :=
 Arguments Lit _%_Z.
 Inductive Stm : Set :=
   | Expr (a : Arith)
-  | Let (var:string) (a : Arith) (body:Stm).
+  | Let (var:string) (a : Arith) (body:Stm)
+  (* if a1 r a2 then s1 else s2 *)
+  | If (r : Relop) (a1 a2 : Arith) (s1 s2 : Stm).
 Inductive Prog : Set :=
   | Fun (functionName : string) (param : string) (body : Stm).
   
@@ -84,7 +86,19 @@ Inductive evalStm (store : stringmap Value) :
   | EvalLet x a body v result store' :
       evalArith store a v ->
       evalStm (<[x := v]> store) body (result, store') ->
-      evalStm store (Let x a body) (result, delete x store').
+      evalStm store (Let x a body) (result, delete x store')
+  | EvalIfTrue r a1 a2 s1 s2 v1 v2 result :
+      evalArith store a1 v1 ->
+      evalArith store a2 v2 ->
+      semant_Relop r v1 v2 ->
+      evalStm store s1 result ->
+      evalStm store (If r a1 a2 s1 s2) result
+  | EvalIfFalse r a1 a2 s1 s2 v1 v2 result :
+      evalArith store a1 v1 ->
+      evalArith store a2 v2 ->
+      ~ semant_Relop r v1 v2 ->
+      evalStm store s2 result ->
+      evalStm store (If r a1 a2 s1 s2) result.
 
 (* big step semantics for programs *)
 Inductive evalProg : Prog -> Value -> Value -> Prop :=
@@ -107,7 +121,8 @@ Inductive wfarith (Γ : stringset) : Arith -> Prop :=
 
 Inductive wfStm (Γ : stringset)  : Stm -> Prop :=
   | WfExpr (a : Arith) :  wfarith Γ a -> wfStm Γ (Expr a)
-  | WfLet (var:string) (a : Arith) (body:Stm) : wfarith Γ a -> wfStm (union Γ (singleton var)) body-> wfStm Γ (Let var a body) .
+  | WfLet (var:string) (a : Arith) (body:Stm) : wfarith Γ a -> wfStm (union Γ (singleton var)) body-> wfStm Γ (Let var a body)
+  | WfIf (r : Relop) (a1 a2 : Arith) (s1 s2 : Stm) : wfarith Γ a1 -> wfarith Γ a2 -> wfStm Γ s1 -> wfStm Γ s2 -> wfStm Γ (If r a1 a2 s1 s2).
 
 
 Inductive wfProg : Prog -> Prop :=
