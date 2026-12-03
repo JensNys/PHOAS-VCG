@@ -25,6 +25,10 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
 
 
 
+  (* run a computation with a postcondition from a store *)
+  Definition run (V A:Set) (c : Wstore V A) (post : A -> stringmap V -> Phoas.prop V) (store : stringmap V) : Phoas.prop V :=
+  c post store.
+
   Definition ret (V A:Set) (a:A) : Wstore V A := fun post store => post a store.
   Definition bind (V A B:Set) (c : Wstore V A) (k : A->Wstore V B) : Wstore V B :=
   fun post store1 => c (fun a store2 => (k a) post store2) store1.
@@ -75,7 +79,7 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
   end.
 
   Definition wp (V:Set) (VA : Phoas.LogicalValue V) (stm : PL.Stm) (post : V -> stringmap V -> Phoas.prop V)  (initStore : stringmap V) : Phoas.prop V :=
-  (exec_stm VA stm) post initStore.
+  run (exec_stm VA stm) post initStore.
 
   Definition ignore_map (V:Set) (post : V->Phoas.prop V) : V->stringmap V->Phoas.prop V :=
   fun result _ => post result.
