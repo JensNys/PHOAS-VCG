@@ -17,7 +17,7 @@ Module Examples.
 
 
   Definition example : Foas.prop :=
-  Foas.Forall "x" (Foas.Cmp SmallerThan (PL.Var "x") (PL.Add (PL.Var "x") (PL.Lit 0))).
+  Foas.Forall "x" (Foas.Cond (PL.Cmp SmallerThan (PL.Var "x") (PL.Add (PL.Var "x") (PL.Lit 0)))).
 
   (* a PHOAS proposition that is generic in the type of logic variables V:
      forall x, x <= x + 1 *)
@@ -37,15 +37,15 @@ Module Examples.
   Definition succ_contract : Foas.Contract :=
     Foas.MkContract
       "x"        (* quantified variable *)
-      (Foas.Cmp GreaterThanEqual
-         (PL.Var "x") (PL.Lit 0))     (* precondition *)
+      (Foas.Cond (PL.Cmp GreaterThanEqual
+         (PL.Var "x") (PL.Lit 0)))    (* precondition *)
       succ       (* program *)
       (PL.Var "x") (* argument of the program *)
       "result"   (* name of the result *)
       (* postcondition *)
       (Foas.And
-         (Foas.Cmp GreaterThan (PL.Var "result") (PL.Lit 0))
-         (Foas.Cmp GreaterThan (PL.Var "result") (PL.Var "x"))).
+         (Foas.Cond (PL.Cmp GreaterThan (PL.Var "result") (PL.Lit 0)))
+         (Foas.Cond (PL.Cmp GreaterThan (PL.Var "result") (PL.Var "x")))).
 
   (* the verification condition generated for succ_contract:
      forall x, x >= 0 -> x + 1 > 0 /\ x + 1 > x *)
@@ -65,9 +65,9 @@ change (Foas.semant vc).
      forall x, x >= 0 -> succ(x + 1) = result -> result > 1 *)
   Definition succ_shifted_contract : Foas.Contract :=
     Foas.MkContract "x"
-      (Foas.Cmp GreaterThanEqual (PL.Var "x") (PL.Lit 0))
+      (Foas.Cond (PL.Cmp GreaterThanEqual (PL.Var "x") (PL.Lit 0)))
       succ (PL.Add (PL.Var "x") (PL.Lit 1)) "result"
-      (Foas.Cmp GreaterThan (PL.Var "result") (PL.Lit 1)).
+      (Foas.Cond (PL.Cmp GreaterThan (PL.Var "result") (PL.Lit 1))).
 
   (* forall x, x >= 0 -> x + 1 + 1 > 1 *)
   Compute vcg.vc_foas succ_shifted_contract.
@@ -91,9 +91,9 @@ change (Foas.semant vc).
   (* forall x, x >= 0 -> positive(x) = result -> result > 0 *)
   Definition positive_contract : Foas.Contract :=
     Foas.MkContract "x"
-      (Foas.Cmp GreaterThanEqual (PL.Var "x") (PL.Lit 0))
+      (Foas.Cond (PL.Cmp GreaterThanEqual (PL.Var "x") (PL.Lit 0)))
       positive (PL.Var "x") "result"
-      (Foas.Cmp GreaterThan (PL.Var "result") (PL.Lit 0)).
+      (Foas.Cond (PL.Cmp GreaterThan (PL.Var "result") (PL.Lit 0))).
 
   (* forall x, x >= 0 -> (x > 0 -> x + 1 > 0) /\ ((x > 0 -> False) -> 1 > 0) *)
   Compute vcg.vc_foas positive_contract.

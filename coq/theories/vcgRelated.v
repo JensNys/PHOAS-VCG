@@ -476,7 +476,7 @@ Inductive RelHoasFoas : Rel (stringmap PL.Value) Hoas.prop Foas.prop :=
       RelHoasFoas Γ (Hoas.Exists f) (Foas.Exists x body)
   | RhfCmp Γ r (a1 : PL.Value) (a2 : PL.Arith) (b1 : PL.Value) (b2 : PL.Arith) :
       RelArith Γ a1 a2 -> RelArith Γ b1 b2 ->
-      RelHoasFoas Γ (Hoas.Cmp r a1 b1) (Foas.Cmp r a2 b2).
+      RelHoasFoas Γ (Hoas.Cmp r a1 b1) (Foas.Cond (PL.Cmp r a2 b2)).
 
 
 
@@ -563,7 +563,7 @@ Section Vcg.
 
   #[export] Instance related_foas_to_phoas (p : Foas.prop) :
     forall w, Related (RelStore RV ↣ RelProp acc RV) w (Phoas.foas_to_phoas LV1 p) (Phoas.foas_to_phoas LV2 p).
-  Proof using HLV Hweaken. induction p; intros w; simpl; solve_related. Qed.
+  Proof using HLV Hweaken. induction p; try destruct c; intros w; simpl; solve_related. Qed.
 
   (* the store monad *)
 

@@ -46,6 +46,9 @@ Inductive Arith : Set :=
   | Add (a1 a2 : Arith).
 (* Value is an alias for Z, so read number literals in Lit as Z *)
 Arguments Lit _%_Z.
+(* boolean expressions: comparisons of arithmetic expressions *)
+Variant Cond : Set :=
+  | Cmp (r : Relop) (a1 a2 : Arith).
 Inductive Stm : Set :=
   | Expr (a : Arith)
   | Let (var:string) (a : Arith) (body:Stm)
@@ -117,6 +120,12 @@ Inductive wfarith (Γ : stringset) : Arith -> Prop :=
   wfarith Γ a2 ->
   wfarith Γ (Add a1 a2).
 
+Variant wfcond (Γ : stringset) : Cond -> Prop :=
+| WfCmp r a1 a2 :
+  wfarith Γ a1 ->
+  wfarith Γ a2 ->
+  wfcond Γ (Cmp r a1 a2).
+
 
 
 Inductive wfStm (Γ : stringset)  : Stm -> Prop :=
@@ -157,6 +166,16 @@ intros x H.
     | Add l r =>
         match interp_arith store l, interp_arith store r with
         | Some lv, Some rv => Some (Z.add lv rv)
+        | _, _ => None
+        end
+    end.
+
+  (* interpreter for boolean expressions; crashes (None) on unbound variables *)
+  Definition interp_cond (store : stringmap Value) (c : Cond) : option Prop :=
+    match c with
+    | Cmp r a1 a2 =>
+        match interp_arith store a1, interp_arith store a2 with
+        | Some v1, Some v2 => Some (semant_Relop r v1 v2)
         | _, _ => None
         end
     end.

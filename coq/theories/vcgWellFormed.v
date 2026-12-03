@@ -228,7 +228,7 @@ Module Foas_wf.
         WfProp (Γ ∪ {[x]}) body -> WfProp Γ (Foas.Forall x body)
     | WfExists (x : string) (body : Foas.prop) :
         WfProp (Γ ∪ {[x]}) body -> WfProp Γ (Foas.Exists x body)
-    | WfCmp r a b : WfArith Γ a -> WfArith Γ b -> WfProp Γ (Foas.Cmp r a b).
+    | WfCond c : PL.wfcond Γ c -> WfProp Γ (Foas.Cond c).
 
   Definition WfContract (c : Foas.Contract) : Prop :=
     match c with
@@ -350,7 +350,7 @@ Section Vcg.
       apply IHp.
       apply wf_store_insert; [exact Hv |].
       eapply wf_store_weaken; eauto.
-    - constructor; apply wf_interp_to_va_default; exact Hstore.
+    - destruct c; constructor; apply wf_interp_to_va_default; exact Hstore.
   Qed.
 
   (* the store monad *)
@@ -578,7 +578,7 @@ Proof.
     + set_solver.
     + intros Γ' Hsub. constructor. set_solver.
   - (* run both readers in the current scope *)
-    constructor; [apply H | apply H0]; reflexivity.
+    do 2 constructor; [apply H | apply H0]; reflexivity.
 Qed.
 
 

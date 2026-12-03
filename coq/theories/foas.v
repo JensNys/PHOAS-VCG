@@ -30,10 +30,10 @@ Module Foas.
   | Or (l : prop) (r : prop)
   | Forall (x : string) (p :  prop)
   | Exists (x : string) (p :  prop)
-  | Cmp (r:Relop) (a b : PL.Arith).
+  | Cond (c : PL.Cond).
 
   Definition example : Foas.prop :=
-  Forall "x" (Cmp SmallerThan (PL.Var "x") (PL.Add (PL.Var "x") (PL.Lit 0))).
+  Forall "x" (Cond (PL.Cmp SmallerThan (PL.Var "x") (PL.Add (PL.Var "x") (PL.Lit 0)))).
   
     
   Fixpoint semant' (store : stringmap PL.Value) (foasprop : Foas.prop) : Prop :=
@@ -47,11 +47,10 @@ Module Foas.
         forall arg, semant' (insert x arg store) body
     | Foas.Exists x body =>
         exists arg, semant' (insert x arg store) body
-    | Foas.Cmp cmp a1 a2 =>
-        match PL.interp_arith store a1,
-              PL.interp_arith store a2 with
-        | Some v1, Some v2 => semant_Relop cmp v1 v2
-        | _, _ => False
+    | Foas.Cond c =>
+        match PL.interp_cond store c with
+        | Some P => P
+        | None => False
         end
     end.
 

@@ -127,7 +127,7 @@ Lemma rel_foas_to_hoas (store : stringmap PL.Value) (p : Foas.prop) :
   RelHoasFoas store (Hoas.phoas_to_hoas (Phoas.foas_to_phoas Phoas.valueLogicalValue p store)) p.
 Proof.
   revert store.
-  induction p; intros store Hp; simpl; constructor; inversion Hp; subst.
+  induction p; intros store Hp; try destruct c; simpl; constructor; inversion Hp; subst.
   - apply IHp1; assumption.
   - apply IHp2; assumption.
   - apply IHp1; assumption.
@@ -144,8 +144,8 @@ Proof.
     apply IHp.
     rewrite dom_insert_L, union_comm_L.
     assumption.
-  - apply rel_arith_interp_to_va_default; assumption.
-  - apply rel_arith_interp_to_va_default; assumption.
+  - inversion H0; apply rel_arith_interp_to_va_default; assumption.
+  - inversion H0; apply rel_arith_interp_to_va_default; assumption.
 Qed.
 
 Lemma rel_contract_foas_to_hoas (c : Foas.Contract) (Hc : Foas_wf.WfContract c) :

@@ -134,7 +134,7 @@ Inductive prop (A : Set) : Set :=
         Forall (fun arg => @foas_to_phoas V VA body (insert x arg store))
     |@Foas.Exists x body  =>
         Exists (fun arg => @foas_to_phoas V VA body (insert x arg store))
-    |Foas.Cmp cmp l r => Cmp cmp (Phoas.interp_to_va_default VA l store) (Phoas.interp_to_va_default VA r store)
+    |Foas.Cond (PL.Cmp cmp l r) => Cmp cmp (Phoas.interp_to_va_default VA l store) (Phoas.interp_to_va_default VA r store)
     end. 
      
      Check foas_to_phoas.
@@ -173,13 +173,13 @@ Inductive prop (A : Set) : Set :=
         Foas.Exists x
           (phoas_to_foas (union Γ (singleton x))
              (f (ret (PL.Var x))))
-    | Phoas.Cmp r a b => Foas.Cmp r (a Γ) (b Γ)
+    | Phoas.Cmp r a b => Foas.Cond (PL.Cmp r (a Γ) (b Γ))
     end.
 
 
    Definition example : Foas.prop  := Foas.Forall "x" 
                                                 
-                                                 (Foas.Cmp SmallerThan (PL.Lit 0%Z) (PL.Var "x")).
+                                                 (Foas.Cond (PL.Cmp SmallerThan (PL.Lit 0%Z) (PL.Var "x"))).
      
 
   
