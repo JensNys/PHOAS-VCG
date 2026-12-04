@@ -234,7 +234,7 @@ Module Foas_wf.
     match c with
     | Foas.MkContract forallVar pre prog arg result post =>
         WfProp {[forallVar]} pre /\
-        forallVar = arg /\
+        WfArith {[forallVar]} arg /\
         forallVar <> result /\
         WfProp ({[forallVar]} ∪ {[result]}) post
     end.
@@ -543,7 +543,9 @@ Section Vcg.
         apply wf_store_union; apply wf_store_singleton.
         * eapply wf_weaken; eauto.
         * exact Hresult.
-      + (* initial store *)
+      + (* initial store: the argument is evaluated in the store of the logic variable *)
+        apply wf_store_singleton.
+        apply wf_interp_to_va_default.
         apply wf_store_singleton. exact Hv.
   Qed.
 

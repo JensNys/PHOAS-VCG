@@ -67,7 +67,7 @@ Inductive prop : Set :=
     | Foas.MkContract forallVar pre prog arg result post =>
         ForallC (fun v =>
           HoareTriple (phoas_to_hoas (Phoas.foas_to_phoas Phoas.valueLogicalValue pre {[ forallVar := v ]}))
-            prog v
+            prog (Phoas.interp_to_va_default Phoas.valueLogicalValue arg {[ forallVar := v ]})
             (fun r => phoas_to_hoas (Phoas.foas_to_phoas Phoas.valueLogicalValue post ({[ forallVar := v ]} ∪ {[ result := r ]}))))
     end.
 
@@ -113,10 +113,10 @@ Inductive prop : Set :=
     | Cmp r a b => (semant_Relop r) (a ) (b )
     end.
   
-  Definition contract_semant (contract:Hoas.Contract ) :Prop := forall  pre prog (post : PL.Value->PL.Value->prop), 
-       contract= (ForallC (fun v => HoareTriple (pre v) prog v (post v) )) -> 
+  Definition contract_semant (contract:Hoas.Contract ) :Prop := forall  pre prog (arg : PL.Value->PL.Value) (post : PL.Value->PL.Value->prop),
+       contract= (ForallC (fun v => HoareTriple (pre v) prog (arg v) (post v) )) ->
        forall inp result, semant (pre inp) ->
-               PL.evalProg prog inp result ->
+               PL.evalProg prog (arg inp) result ->
                semant (post inp result).
 
 

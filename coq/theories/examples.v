@@ -40,7 +40,7 @@ Module Examples.
       (Foas.Cmp GreaterThanEqual
          (PL.Var "x") (PL.Lit 0))     (* precondition *)
       succ       (* program *)
-      "x"        (* argument of the program *)
+      (PL.Var "x") (* argument of the program *)
       "result"   (* name of the result *)
       (* postcondition *)
       (Foas.And
@@ -61,6 +61,26 @@ change (Foas.semant vc).
      lia.
   Qed.
 
+  (* the argument can be an expression over the quantified variable:
+     forall x, x >= 0 -> succ(x + 1) = result -> result > 1 *)
+  Definition succ_shifted_contract : Foas.Contract :=
+    Foas.MkContract "x"
+      (Foas.Cmp GreaterThanEqual (PL.Var "x") (PL.Lit 0))
+      succ (PL.Add (PL.Var "x") (PL.Lit 1)) "result"
+      (Foas.Cmp GreaterThan (PL.Var "result") (PL.Lit 1)).
+
+  (* forall x, x >= 0 -> x + 1 + 1 > 1 *)
+  Compute vcg.vc_foas succ_shifted_contract.
+
+  Example succ_shifted_vc : Foas.semant (vcg.vc_foas succ_shifted_contract).
+  Proof.
+  let vc := eval vm_compute in (vcg.vc_foas succ_shifted_contract) in
+change (Foas.semant vc).
+    unfold Foas.semant; cbn. intros arg Hpre;
+    rewrite !lookup_insert_eq in *; cbn in *.
+     lia.
+  Qed.
+
   (* positive(x) = if x > 0 then x + 1 else 1 *)
   Definition positive : PL.Prog :=
     PL.Fun "positive" "x"
@@ -72,7 +92,7 @@ change (Foas.semant vc).
   Definition positive_contract : Foas.Contract :=
     Foas.MkContract "x"
       (Foas.Cmp GreaterThanEqual (PL.Var "x") (PL.Lit 0))
-      positive "x" "result"
+      positive (PL.Var "x") "result"
       (Foas.Cmp GreaterThan (PL.Var "result") (PL.Lit 0)).
 
   (* forall x, x >= 0 -> (x > 0 -> x + 1 > 0) /\ ((x > 0 -> False) -> 1 > 0) *)

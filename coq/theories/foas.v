@@ -63,7 +63,7 @@ Module Foas.
      | MkContract (forallVar : string)
                    (pre : prop) 
                    (prog : PL.Prog) 
-                   (arg : string) 
+                   (arg : PL.Arith) 
                    (resultName: string) 
                    (post : prop).
 
@@ -72,16 +72,17 @@ Module Foas.
 
   (*
   running the program with the right precondition will yield a result with the right postcondition.
-  The precondition can mention varName
+  varName is the only introduced logic variable: the precondition can mention it,
+  and the program is called with the value of arg, an expression over varName.
   *)
   Definition contract_semant (contract : Contract) : Prop :=
-  forall varName pre prog argName resultName (post : prop),
-    contract = MkContract varName pre prog argName resultName post ->
-    forall inp result,
-      semant' (insert argName inp empty) pre -> 
-      (argName = varName) -> (* it is the only introduced logic variable *)
-      PL.evalProg prog inp result ->
-      semant' (insert resultName result (insert argName inp empty)) post.
+  forall varName pre prog arg resultName (post : prop),
+    contract = MkContract varName pre prog arg resultName post ->
+    forall inp argVal result,
+      semant' (insert varName inp empty) pre ->
+      PL.evalArith (insert varName inp empty) arg argVal ->
+      PL.evalProg prog argVal result ->
+      semant' (insert resultName result (insert varName inp empty)) post.
 
   
     

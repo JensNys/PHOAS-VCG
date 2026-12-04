@@ -109,7 +109,7 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
             Phoas.Implies (Phoas.foas_to_phoas VA pre {[ forallVar := v ]})
               (wp VA body
                  (ignore_map (fun r => Phoas.foas_to_phoas VA post ({[ forallVar := v ]} ∪ {[ result := r ]})))
-                 {[ param := v ]})
+                 {[ param := Phoas.interp_to_va_default VA arg {[ forallVar := v ]} ]})
         end)
   end.
 

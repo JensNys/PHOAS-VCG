@@ -51,12 +51,12 @@ From Phoas Require Import programmingLanguage foas phoas hoas vcGen.
    Hoas.semant (vcg.vc_just_hoas c) ->  Hoas.contract_semant c.
   Proof.
   unfold Hoas.contract_semant.
-  intros Hvc pre prog post Heq inp result Hpre Heval.
+  intros Hvc pre prog arg post Heq inp result Hpre Heval.
   subst c.
   destruct prog as [functionName param body].
   simpl in Hvc.
   specialize (Hvc inp Hpre).
-  apply (@wpPreconditionHoas (post inp) body inp param result functionName).
+  apply (@wpPreconditionHoas (post inp) body (arg inp) param result functionName).
   - apply Hoas.preserves_semantics. exact Hvc.
   - exact Heval.
   Qed.

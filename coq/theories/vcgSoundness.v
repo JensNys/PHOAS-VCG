@@ -71,28 +71,42 @@ Qed.
 (* A correspondence between a FOAS contract and the HOAS contract you get when
    translating it. Related contracts have the same semantics. *)
 Inductive RelContract : Hoas.Contract -> Foas.Contract -> Prop :=
-  | RelMkContract (forallVar arg result : string) (prog : PL.Prog)
-      (pre_hoas : PL.Value -> Hoas.prop) (post_hoas : PL.Value -> PL.Value -> Hoas.prop)
+  | RelMkContract (forallVar result : string) (arg : PL.Arith) (prog : PL.Prog)
+      (pre_hoas : PL.Value -> Hoas.prop) (arg_hoas : PL.Value -> PL.Value)
+      (post_hoas : PL.Value -> PL.Value -> Hoas.prop)
       (pre_foas post_foas : Foas.prop) :
       (forall v, RelHoasFoas (<[forallVar := v]> ∅) (pre_hoas v) pre_foas) ->
+      (forall v, RelArith (<[forallVar := v]> ∅) (arg_hoas v) arg) ->
       (forall v r, RelHoasFoas (<[result := r]> (<[forallVar := v]> ∅)) (post_hoas v r) post_foas) ->
-      RelContract (Hoas.ForallC (fun v => Hoas.HoareTriple (pre_hoas v) prog v (post_hoas v)))
+      RelContract (Hoas.ForallC (fun v => Hoas.HoareTriple (pre_hoas v) prog (arg_hoas v) (post_hoas v)))
                   (Foas.MkContract forallVar pre_foas prog arg result post_foas).
+
+(* a value related to an expression is the value the expression evaluates to *)
+Lemma rel_arith_evalArith (Γ : stringmap PL.Value) (v v' : PL.Value) (a : PL.Arith) :
+  RelArith Γ v a -> PL.evalArith Γ a v' -> v = v'.
+Proof.
+  intros Ha. revert v'.
+  induction Ha; intros v' Heval; inversion Heval; subst.
+  - reflexivity.
+  - congruence.
+  - f_equal; auto.
+Qed.
 
 Lemma rel_contract_semant (h : Hoas.Contract) (c : Foas.Contract) :
   RelContract h c -> Hoas.contract_semant h -> Foas.contract_semant c.
 Proof.
   intros Hrel Hhoas.
-  destruct Hrel as [forallVar arg result prog pre_hoas post_hoas pre_foas post_foas Hpre Hpost].
-  intros forallVar' pre' prog' arg' result' post' Heq inp res Hpre_foas Harg Heval.
+  destruct Hrel as [forallVar result arg prog pre_hoas arg_hoas post_hoas pre_foas post_foas Hpre Harg Hpost].
+  intros forallVar' pre' prog' arg' result' post' Heq inp argVal res Hpre_foas Hargeval Heval.
   injection Heq as <- <- <- <- <- <-.
-  subst arg.
+  (* the program is called with the value of the argument in both contracts *)
+  rewrite <- (rel_arith_evalArith (Harg inp) Hargeval) in Heval.
   specialize (Hpre inp).
   specialize (Hpost inp res).
   apply (semant_hoas_foas_env Hpost).
   apply (semant_hoas_foas_env Hpre) in Hpre_foas.
   unfold Hoas.contract_semant in Hhoas.
-  apply (Hhoas pre_hoas prog post_hoas eq_refl inp res); assumption.
+  apply (Hhoas pre_hoas prog arg_hoas post_hoas eq_refl inp res); assumption.
 Qed.
 
 Lemma rel_arith_interp_to_va_default (store : stringmap PL.Value) (a : PL.Arith)
@@ -142,6 +156,10 @@ Proof.
   simpl.
   constructor; intros.
   - apply rel_foas_to_hoas.
+    rewrite dom_singleton_L.
+    assumption.
+  - (* the argument is evaluated in the store of the logic variable *)
+    apply rel_arith_interp_to_va_default.
     rewrite dom_singleton_L.
     assumption.
   - (* the store of the postcondition, written as a union of singletons *)
