@@ -99,25 +99,24 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
   Definition ignore_map (V:Set) (post : V->Phoas.prop V) : V->stringmap V->Phoas.prop V :=
   fun result _ => post result.
   
-  (* the verification condition of a FOAS contract, as a PHOAS proposition over any type of logic variables *)
-  Definition vc (V:Set) (VA : Phoas.LogicalValue V) (contract : Foas.Contract) : Phoas.prop V :=
+  (* the verification condition of a PHOAS contract, over any type of logic variables *)
+  Fixpoint vc (V:Set) (VA : Phoas.LogicalValue V) (contract : Phoas.Contract V) : Phoas.prop V :=
   match contract with
-  | Foas.MkContract forallVar pre prog arg result post =>
-      Phoas.Forall (fun v =>
-        match prog with
-        | PL.Fun functionName param body =>
-            Phoas.Implies (Phoas.foas_to_phoas VA pre {[ forallVar := v ]})
-              (wp VA body
-                 (ignore_map (fun r => Phoas.foas_to_phoas VA post ({[ forallVar := v ]} ∪ {[ result := r ]})))
-                 {[ param := Phoas.interp_to_va_default VA arg {[ forallVar := v ]} ]})
-        end)
+  | Phoas.ForallC f => Phoas.Forall (fun v => vc VA (f v))
+  | Phoas.HoareTriple pre prog arg post =>
+      match prog with
+      | PL.Fun functionName param body =>
+          Phoas.Implies pre (wp VA body (ignore_map post) {[ param := arg ]})
+      end
   end.
 
+  (* the verification condition of a FOAS contract: translate the contract to
+     PHOAS, generate the verification condition and translate it back *)
   Definition vc_hoas (c : Foas.Contract) : Hoas.prop :=
-  Hoas.phoas_to_hoas (vc Phoas.valueLogicalValue c).
+  Hoas.phoas_to_hoas (vc Phoas.valueLogicalValue (Phoas.foas_contract_to_phoas_contract Phoas.valueLogicalValue c)).
 
   Definition vc_foas (c : Foas.Contract) : Foas.prop :=
-  Phoas.phoas_to_foas ∅ (vc Phoas.R_logicVariable c).
+  Phoas.phoas_to_foas ∅ (vc Phoas.R_logicVariable (Phoas.foas_contract_to_phoas_contract Phoas.R_logicVariable c)).
 
   (* the verification condition of a HOAS contract *)
   Fixpoint vc_just_hoas (c : Hoas.Contract) : Hoas.prop :=
@@ -131,14 +130,21 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
       end
   end.
 
+  (* generating the verification condition commutes with the translation to HOAS *)
+  Lemma vc_phoas_to_hoas (c : Phoas.Contract PL.Value) :
+    Hoas.phoas_to_hoas (vc Phoas.valueLogicalValue c) = vc_just_hoas (Hoas.phoas_to_hoas_contract c).
+  Proof.
+  induction c as [f IH | pre prog arg post]; simpl.
+  - f_equal. extensionality v. apply IH.
+  - destruct prog as [functionName param body]. simpl.
+    (* the postcondition goes to HOAS and back *)
+    repeat f_equal. extensionality r. unfold "∘".
+    symmetry. apply Hoas.inverse_formula.
+  Qed.
+
   Lemma vc_hoas_unfold: forall (c : Foas.Contract), vc_hoas c = vc_just_hoas (Hoas.foas_contract_to_hoas_contract c).
   Proof.
-  intros [forallVar pre prog arg result post].
-  destruct prog as [functionName param body].
-  unfold vc_hoas. simpl.
-  f_equal. extensionality v. unfold "∘". simpl.
-  repeat f_equal. extensionality r.
-  symmetry. apply Hoas.inverse_formula.
+  intros c. apply vc_phoas_to_hoas.
   Qed.
 
 End vcg.

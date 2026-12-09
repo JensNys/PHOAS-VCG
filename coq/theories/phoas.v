@@ -137,7 +137,27 @@ Inductive prop (A : Set) : Set :=
     |Foas.Cmp cmp l r => Cmp cmp (Phoas.interp_to_va_default VA l store) (Phoas.interp_to_va_default VA r store)
     end. 
      
-     Check foas_to_phoas.
+
+  (* A PHOAS contract: logic variables are introduced with ForallC, and a Hoare
+     triple {pre} program(arg) {result. post result} states the specification
+     of a call of the program with argument arg. *)
+  Inductive Contract (V : Set) : Set :=
+    | ForallC (f : V -> Contract V)
+    | HoareTriple (pre : prop V) (program : PL.Prog) (arg : V) (post : V -> prop V).
+
+  (* the PHOAS contract of a FOAS contract: the logic variable and the result
+     become PHOAS variables, and the argument is evaluated in the store of the
+     logic variable *)
+  Definition foas_contract_to_phoas_contract (V : Set) (VA : Phoas.LogicalValue V)
+    (c : Foas.Contract) : Contract V :=
+    match c with
+    | Foas.MkContract forallVar pre prog arg result post =>
+        ForallC (fun v =>
+          HoareTriple (foas_to_phoas VA pre {[ forallVar := v ]})
+            prog
+            (interp_to_va_default VA arg {[ forallVar := v ]})
+            (fun r => foas_to_phoas VA post ({[ forallVar := v ]} ∪ {[ result := r ]})))
+    end.
 
     
   Definition R (A : Set) : Set := stringset -> A.

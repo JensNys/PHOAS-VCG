@@ -70,7 +70,7 @@ Qed.
 
 (* A correspondence between a FOAS contract and the HOAS contract you get when
    translating it. Related contracts have the same semantics. *)
-Inductive RelContract : Hoas.Contract -> Foas.Contract -> Prop :=
+Inductive RelHoasFoasContract : Hoas.Contract -> Foas.Contract -> Prop :=
   | RelMkContract (forallVar result : string) (arg : PL.Arith) (prog : PL.Prog)
       (pre_hoas : PL.Value -> Hoas.prop) (arg_hoas : PL.Value -> PL.Value)
       (post_hoas : PL.Value -> PL.Value -> Hoas.prop)
@@ -78,7 +78,7 @@ Inductive RelContract : Hoas.Contract -> Foas.Contract -> Prop :=
       (forall v, RelHoasFoas (<[forallVar := v]> ∅) (pre_hoas v) pre_foas) ->
       (forall v, RelArith (<[forallVar := v]> ∅) (arg_hoas v) arg) ->
       (forall v r, RelHoasFoas (<[result := r]> (<[forallVar := v]> ∅)) (post_hoas v r) post_foas) ->
-      RelContract (Hoas.ForallC (fun v => Hoas.HoareTriple (pre_hoas v) prog (arg_hoas v) (post_hoas v)))
+      RelHoasFoasContract (Hoas.ForallC (fun v => Hoas.HoareTriple (pre_hoas v) prog (arg_hoas v) (post_hoas v)))
                   (Foas.MkContract forallVar pre_foas prog arg result post_foas).
 
 (* a value related to an expression is the value the expression evaluates to *)
@@ -93,7 +93,7 @@ Proof.
 Qed.
 
 Lemma rel_contract_semant (h : Hoas.Contract) (c : Foas.Contract) :
-  RelContract h c -> Hoas.contract_semant h -> Foas.contract_semant c.
+  RelHoasFoasContract h c -> Hoas.contract_semant h -> Foas.contract_semant c.
 Proof.
   intros Hrel Hhoas.
   destruct Hrel as [forallVar result arg prog pre_hoas arg_hoas post_hoas pre_foas post_foas Hpre Harg Hpost].
@@ -149,7 +149,7 @@ Proof.
 Qed.
 
 Lemma rel_contract_foas_to_hoas (c : Foas.Contract) (Hc : Foas_wf.WfContract c) :
-  RelContract (Hoas.foas_contract_to_hoas_contract c) c.
+  RelHoasFoasContract (Hoas.foas_contract_to_hoas_contract c) c.
 Proof.
   destruct c as [forallVar pre prog arg result post].
   destruct Hc as [Hpre [Harg [Hneq Hpost]]].

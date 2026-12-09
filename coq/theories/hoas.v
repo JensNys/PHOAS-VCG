@@ -61,15 +61,18 @@ Inductive prop : Set :=
      | ForallC (f: PL.Value -> Contract)
      | HoareTriple (pre : prop) (program : PL.Prog) (arg:PL.Value) (post :PL.Value -> prop).
 
-  (* the HOAS contract of a FOAS contract: the logic variables become meta-level values *)
-  Definition foas_contract_to_hoas_contract (c : Foas.Contract) : Contract :=
+  (* a PHOAS contract over values is a HOAS contract *)
+  Fixpoint phoas_to_hoas_contract (c : Phoas.Contract PL.Value) : Contract :=
     match c with
-    | Foas.MkContract forallVar pre prog arg result post =>
-        ForallC (fun v =>
-          HoareTriple (phoas_to_hoas (Phoas.foas_to_phoas Phoas.valueLogicalValue pre {[ forallVar := v ]}))
-            prog (Phoas.interp_to_va_default Phoas.valueLogicalValue arg {[ forallVar := v ]})
-            (fun r => phoas_to_hoas (Phoas.foas_to_phoas Phoas.valueLogicalValue post ({[ forallVar := v ]} ∪ {[ result := r ]}))))
+    | Phoas.ForallC f => ForallC (fun v => phoas_to_hoas_contract (f v))
+    | Phoas.HoareTriple pre prog arg post =>
+        HoareTriple (phoas_to_hoas pre) prog arg (fun r => phoas_to_hoas (post r))
     end.
+
+  (* the HOAS contract of a FOAS contract, via the PHOAS contract: the logic
+     variables become meta-level values *)
+  Definition foas_contract_to_hoas_contract (c : Foas.Contract) : Contract :=
+    phoas_to_hoas_contract (Phoas.foas_contract_to_phoas_contract Phoas.valueLogicalValue c).
 
 
 

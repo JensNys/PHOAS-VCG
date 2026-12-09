@@ -90,8 +90,12 @@ Local Open Scope rel_scope.
 
 
 (* ================================================================== *)
-(* Part 2: Related PHOAS propositions                                  *)
+(* Part 2: Related PHOAS propositions and contracts                    *)
 (* ================================================================== *)
+
+(* related contracts call the same program *)
+Definition RelProg {World : Set} : Rel World PL.Prog PL.Prog :=
+  fun w prog1 prog2 => prog1 = prog2.
 
 Section Props.
   Context {World : Set} (acc : relation World).
@@ -115,6 +119,18 @@ Section Props.
     | RelCmp {r : Relop} {a1 b1 : A1} {a2 b2 : A2} :
         RA w a1 a2 -> RA w b1 b2 -> RelProp w (Phoas.Cmp r a1 b1) (Phoas.Cmp r a2 b2).
 
+  Inductive RelContract (w : World) : Phoas.Contract A1 -> Phoas.Contract A2 -> Prop :=
+    | RelForallC {f1 : A1 -> Phoas.Contract A1} {f2 : A2 -> Phoas.Contract A2} :
+        (forall (a1 : A1) (a2 : A2) w', acc w w' -> RA w' a1 a2 -> RelContract w' (f1 a1) (f2 a2)) ->
+        RelContract w (Phoas.ForallC f1) (Phoas.ForallC f2)
+    | RelHoareTriple {pre1 : Phoas.prop A1} {pre2 : Phoas.prop A2} {program : PL.Prog}
+        {arg1 : A1} {arg2 : A2} {post1 : A1 -> Phoas.prop A1} {post2 : A2 -> Phoas.prop A2} :
+        RelProp w pre1 pre2 ->
+        RA w arg1 arg2 ->
+        (forall (result1 : A1) (result2 : A2) w', acc w w' -> RA w' result1 result2 ->
+          RelProp w' (post1 result1) (post2 result2)) ->
+        RelContract w (Phoas.HoareTriple pre1 program arg1 post1) (Phoas.HoareTriple pre2 program arg2 post2).
+
 End Props.
 
 
@@ -137,7 +153,7 @@ Class Related {World X1 X2 : Set} (R : Rel World X1 X2) (w : World) (x1 : X1) (x
   related : R w x1 x2.
 
 (* so that instance search does not unfold them *)
-#[global] Typeclasses Opaque RelFunc RelBox RelUnit.
+#[global] Typeclasses Opaque RelFunc RelBox RelUnit RelProg.
 
 Section Rules.
   Context {World : Set} (acc : relation World).
@@ -145,6 +161,10 @@ Section Rules.
   #[export] Instance related_unit (w : World) (u1 u2 : unit) :
     Related RelUnit w u1 u2.
   Proof. exact I. Qed.
+
+  #[export] Instance related_prog (w : World) (prog : PL.Prog) :
+    Related RelProg w prog prog.
+  Proof. reflexivity. Qed.
 
   #[export] Instance related_none {A1 A2 : Set} (RA : Rel World A1 A2) (w : World) :
     Related (RelOption RA) w None None.
@@ -185,6 +205,20 @@ Section Rules.
   #[export] Instance related_cmp (r : Relop) :
     Related (RA ↣ RA ↣ RelProp acc RA) w (@Phoas.Cmp A1 r) (@Phoas.Cmp A2 r).
   Proof. repeat intro; constructor; firstorder. Qed.
+
+  #[export] Instance related_forallC :
+    Related (RelBox acc (RA ↣ RelContract acc RA) ↣ RelContract acc RA) w
+      (@Phoas.ForallC A1) (@Phoas.ForallC A2).
+  Proof. repeat intro; constructor; firstorder. Qed.
+
+  #[export] Instance related_hoareTriple :
+    Related (RelProp acc RA ↣ RelProg ↣ RA ↣ RelBox acc (RA ↣ RelProp acc RA) ↣ RelContract acc RA) w
+      (@Phoas.HoareTriple A1) (@Phoas.HoareTriple A2).
+  Proof.
+    intros pre1 pre2 Hpre prog1 prog2 Hprog arg1 arg2 Harg post1 post2 Hpost.
+    unfold RelProg in Hprog. subst prog2.
+    constructor; firstorder.
+  Qed.
 
 End Rules.
 
@@ -641,14 +675,29 @@ Section Vcg.
     Related ((RV ↣ RelProp acc RV) ↣ RelPost RV) w (@vcg.ignore_map V1) (@vcg.ignore_map V2).
   Proof. intros post1 post2 Hpost r1 r2 Hr store1 store2 _. exact (Hpost r1 r2 Hr). Qed.
 
-  Lemma rel_vc (c : Foas.Contract) (w : World) :
-    RelProp acc RV w (vcg.vc LV1 c) (vcg.vc LV2 c).
-  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc RV.
-    destruct c as [forallVar pre prog arg result post].
-    destruct prog as [functionName param body].
-    simpl.
-    solve_related.
+  (* contracts *)
+
+  #[export] Instance related_foas_contract_to_phoas_contract (c : Foas.Contract) (w : World) :
+    Related (RelContract acc RV) w
+      (Phoas.foas_contract_to_phoas_contract LV1 c) (Phoas.foas_contract_to_phoas_contract LV2 c).
+  Proof using HLV Hpreorder Hweaken. destruct c; simpl; solve_related. Qed.
+
+  #[export] Instance related_vc (w : World) :
+    Related (RelContract acc RV ↣ RelProp acc RV) w (@vcg.vc V1 LV1) (@vcg.vc V2 LV2).
+  Proof using HLV Hpreorder Hweaken.
+    intros c1 c2 Hc.
+    induction Hc as [w f1 f2 Hf IH | w pre1 pre2 [functionName param body]]; simpl;
+      solve_related.
+    (* what is left: the worlds of the induction hypotheses only grow *)
+    all: eauto.
   Qed.
+
+  (* the verification condition of a FOAS contract *)
+  Lemma rel_vc (c : Foas.Contract) (w : World) :
+    RelProp acc RV w
+      (vcg.vc LV1 (Phoas.foas_contract_to_phoas_contract LV1 c))
+      (vcg.vc LV2 (Phoas.foas_contract_to_phoas_contract LV2 c)).
+  Proof using HLV Hpreorder Hweaken LV1 LV2 V1 V2 World acc RV. solve_related. Qed.
 
 End Vcg.
 

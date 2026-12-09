@@ -108,6 +108,16 @@ Section Props.
     | WfCmp {r : Relop} {a b : A} :
         wf_A w a -> wf_A w b -> WfProp w (Phoas.Cmp r a b).
 
+  Inductive WfContract (w : World) : Phoas.Contract A -> Prop :=
+    | WfForallC {f : A -> Phoas.Contract A} :
+        (forall (a : A) w', acc w w' -> wf_A w' a -> WfContract w' (f a)) ->
+        WfContract w (Phoas.ForallC f)
+    | WfHoareTriple {pre : Phoas.prop A} {program : PL.Prog} {arg : A} {post : A -> Phoas.prop A} :
+        WfProp w pre ->
+        wf_A w arg ->
+        (forall (result : A) w', acc w w' -> wf_A w' result -> WfProp w' (post result)) ->
+        WfContract w (Phoas.HoareTriple pre program arg post).
+
 End Props.
 
 
@@ -521,11 +531,12 @@ Section Vcg.
     eapply wf_exec_stm; eauto.
   Qed.
 
-  Lemma wf_vc (c : Foas.Contract) (w : World) :
-    WfProp acc wf_V w (vcg.vc LV c).
+  (* contracts *)
+
+  Lemma wf_foas_contract_to_phoas_contract (c : Foas.Contract) (w : World) :
+    WfContract acc wf_V w (Phoas.foas_contract_to_phoas_contract LV c).
   Proof using HLV Hpreorder Hweaken LV V World acc wf_V.
     destruct c as [forallVar pre prog arg result post].
-    destruct prog as [functionName param body].
     simpl.
     (* the logic variable of the contract *)
     constructor.
@@ -534,19 +545,35 @@ Section Vcg.
     - (* precondition *)
       apply wf_foas_to_phoas.
       apply wf_store_singleton. exact Hv.
-    - (* weakest precondition of the body *)
+    - (* argument: evaluated in the store of the logic variable *)
+      apply wf_interp_to_va_default.
+      apply wf_store_singleton. exact Hv.
+    - (* postcondition: the logic variable and the result are in scope *)
+      intros result_v w2 Hacc2 Hresult.
+      apply wf_foas_to_phoas.
+      apply wf_store_union; apply wf_store_singleton.
+      + eapply wf_weaken; eauto.
+      + exact Hresult.
+  Qed.
+
+  Lemma wf_vc (c : Phoas.Contract V) (w : World) (Hc : WfContract acc wf_V w c) :
+    WfProp acc wf_V w (vcg.vc LV c).
+  Proof using HLV Hpreorder Hweaken LV V World acc wf_V.
+    induction Hc as [w f Hf IH | w pre prog arg post Hpre Harg Hpost]; simpl.
+    - (* the logic variable *)
+      constructor.
+      intros v w1 Hacc1 Hv.
+      apply IH; assumption.
+    - destruct prog as [functionName param body].
+      constructor; [exact Hpre |].
+      (* weakest precondition of the body *)
       apply wf_wp.
-      + (* postcondition: the forall variable and the result are in scope *)
-        intros w2 Hacc2 result_v Hresult store Hstore.
+      + (* postcondition *)
+        intros w1 Hacc1 result_v Hresult store Hstore.
         unfold vcg.ignore_map.
-        apply wf_foas_to_phoas.
-        apply wf_store_union; apply wf_store_singleton.
-        * eapply wf_weaken; eauto.
-        * exact Hresult.
-      + (* initial store: the argument is evaluated in the store of the logic variable *)
-        apply wf_store_singleton.
-        apply wf_interp_to_va_default.
-        apply wf_store_singleton. exact Hv.
+        apply Hpost; assumption.
+      + (* initial store: the parameter is bound to the argument *)
+        apply wf_store_singleton. exact Harg.
   Qed.
 
 End Vcg.
@@ -591,6 +618,7 @@ Theorem wf_vc_foas (c : Foas.Contract) : Foas_wf.WfProp ∅ (vcg.vc_foas c).
 Proof.
   eapply wf_phoas_to_foas.
   apply (wf_vc set_subseteq_preorder wf_lv_reader wf_weakening_reader).
+  apply (wf_foas_contract_to_phoas_contract set_subseteq_preorder wf_lv_reader wf_weakening_reader).
 Qed.
 
 (* All PHOAS propositions are well-formed (meta-theoretical result that is not provable) *)
