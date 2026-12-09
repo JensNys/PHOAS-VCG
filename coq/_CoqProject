@@ -10,3 +10,4 @@ theories/hoasSoundness.v
 theories/vcgRelated.v
 theories/vcgSoundness.v
 theories/examples.v
+theories/smtlib.v
