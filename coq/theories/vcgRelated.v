@@ -241,6 +241,40 @@ Qed.
 
 
 
+(* related propositions and contracts stay related in larger worlds *)
+#[export] Instance rel_weakening_prop {World A1 A2 : Set} (acc : relation World) {Htrans : Transitive acc}
+  (RA : Rel World A1 A2) {Hweaken : RelWeakening acc RA} :
+  RelWeakening acc (RelProp acc RA).
+Proof.
+  constructor. intros w w' p1 p2 Hacc Hp. revert w' Hacc.
+  induction Hp as [w | w | w l1 r1 l2 r2 Hl IHl Hr IHr | w l1 r1 l2 r2 Hl IHl Hr IHr
+                  | w l1 r1 l2 r2 Hl IHl Hr IHr | w f1 f2 Hf IH | w f1 f2 Hf IH
+                  | w r a1 b1 a2 b2 Ha Hb]; intros w' Hacc.
+  - constructor.
+  - constructor.
+  - constructor; auto.
+  - constructor; auto.
+  - constructor; auto.
+  - constructor. intros x1 x2 w1 Hacc1 Hx. apply Hf; [etransitivity; eassumption | exact Hx].
+  - constructor. intros x1 x2 w1 Hacc1 Hx. apply Hf; [etransitivity; eassumption | exact Hx].
+  - constructor; eapply rel_weaken; eassumption.
+Qed.
+
+#[export] Instance rel_weakening_contract {World A1 A2 : Set} (acc : relation World) {Htrans : Transitive acc}
+  (RA : Rel World A1 A2) {Hweaken : RelWeakening acc RA} :
+  RelWeakening acc (RelContract acc RA).
+Proof.
+  constructor. intros w w' c1 c2 Hacc Hc. revert w' Hacc.
+  induction Hc as [w f1 f2 Hf IH | w pre1 pre2 program arg1 arg2 post1 post2 Hpre Harg Hpost];
+    intros w' Hacc; constructor.
+  - intros x1 x2 w1 Hacc1 Hx. apply Hf; [etransitivity; eassumption | exact Hx].
+  - eapply rel_weaken; eassumption.
+  - eapply rel_weaken; eassumption.
+  - intros r1 r2 w1 Hacc1 Hr. apply Hpost; [etransitivity; eassumption | exact Hr].
+Qed.
+
+
+
 (* ------------------------------------------------------------------ *)
 (* 3.2 Kernel                                                          *)
 (* ------------------------------------------------------------------ *)
@@ -529,6 +563,9 @@ Section Vcg.
   #[local] Hint Extern 2 (acc _ _) => (etransitivity; eassumption) : core.
 
   Notation "□ A" := (RelBox acc A%rel) (at level 50, A at level 9) : rel_scope.
+
+  (* a chain of growing worlds: acc w0 w1, acc w1 w2, ... gives acc w0 wn *)
+  Local Ltac grow := repeat first [ eassumption | reflexivity | (etransitivity; [eassumption |]) ].
   (* stores *)
 
   #[export] Instance rel_weakening_store : RelWeakening acc (RelStore RV).
@@ -652,6 +689,18 @@ Section Vcg.
     Related (RelProp acc RV ↣ RelWstore RelUnit) w (@vcg.assumeWstore V1) (@vcg.assumeWstore V2).
   Proof using Hpreorder. unfold vcg.assumeWstore. solve_related. Qed.
 
+  #[export] Instance related_assertWstore (w : World) :
+    Related (RelProp acc RV ↣ RelWstore RelUnit) w (@vcg.assertWstore V1) (@vcg.assertWstore V2).
+  Proof using Hpreorder. unfold vcg.assertWstore. solve_related. Qed.
+
+  #[export] Instance related_angelic (w : World) :
+    Related (RelWstore RV) w (@vcg.angelic V1) (@vcg.angelic V2).
+  Proof using Hpreorder Hweaken. unfold vcg.angelic. solve_related. Qed.
+
+  #[export] Instance related_demonic (w : World) :
+    Related (RelWstore RV) w (@vcg.demonic V1) (@vcg.demonic V2).
+  Proof using Hpreorder Hweaken. unfold vcg.demonic. solve_related. Qed.
+
   #[export] Instance related_demonicWstore {A1 A2 : Set} (RA : Rel World A1 A2) (w : World) :
     Related (RelWstore RA ↣ RelWstore RA ↣ RelWstore RA) w
       (@vcg.demonicWstore V1 A1) (@vcg.demonicWstore V2 A2).
@@ -663,12 +712,22 @@ Section Vcg.
     forall w, Related (RelWstore RV) w (vcg.exec_arith LV1 a) (vcg.exec_arith LV2 a).
   Proof using HLV Hpreorder Hweaken. induction a; intros w; simpl; solve_related. Qed.
 
+  #[export] Instance related_exec_call (w : World) :
+    Related (RV ↣ RelContract acc RV ↣ RelWstore RV) w (@vcg.exec_call V1) (@vcg.exec_call V2).
+  Proof using HLV Hpreorder Hweaken.
+    intros inp1 inp2 Hinp c1 c2 Hc. revert Hinp.
+    induction Hc; intros Hinp; simpl; solve_related.
+    (* what is left: the worlds of the induction hypotheses only grow *)
+    all: grow.
+  Qed.
+
   #[export] Instance related_exec_stm (stm : PL.Stm) :
-    forall w, Related (RelWstore RV) w (vcg.exec_stm LV1 stm) (vcg.exec_stm LV2 stm).
+    forall w, Related (RelContract acc RV ↣ RelWstore RV) w (vcg.exec_stm LV1 stm) (vcg.exec_stm LV2 stm).
   Proof using HLV Hpreorder Hweaken. induction stm; intros w; simpl; solve_related. Qed.
 
   #[export] Instance related_wp (stm : PL.Stm) (w : World) :
-    Related (□ (RelPost RV) ↣ RelStore RV ↣ RelProp acc RV) w (vcg.wp LV1 stm) (vcg.wp LV2 stm).
+    Related (RelContract acc RV ↣ □ (RelPost RV) ↣ RelStore RV ↣ RelProp acc RV) w
+      (vcg.wp LV1 stm) (vcg.wp LV2 stm).
   Proof using HLV Hpreorder Hweaken. unfold vcg.wp. solve_related. Qed.
 
   #[export] Instance related_ignore_map (w : World) :
@@ -682,15 +741,21 @@ Section Vcg.
       (Phoas.foas_contract_to_phoas_contract LV1 c) (Phoas.foas_contract_to_phoas_contract LV2 c).
   Proof using HLV Hpreorder Hweaken. destruct c; simpl; solve_related. Qed.
 
-  #[export] Instance related_vc (w : World) :
-    Related (RelContract acc RV ↣ RelProp acc RV) w (@vcg.vc V1 LV1) (@vcg.vc V2 LV2).
+  (* whole: the whole contract, which specifies the recursive calls *)
+  #[export] Instance related_vc_body (w : World) :
+    Related (RelContract acc RV ↣ RelContract acc RV ↣ RelProp acc RV) w
+      (@vcg.vc_body V1 LV1) (@vcg.vc_body V2 LV2).
   Proof using HLV Hpreorder Hweaken.
-    intros c1 c2 Hc.
-    induction Hc as [w f1 f2 Hf IH | w pre1 pre2 [functionName param body]]; simpl;
+    intros whole1 whole2 Hwhole c1 c2 Hc. revert Hwhole.
+    induction Hc as [w f1 f2 Hf IH | w pre1 pre2 [functionName param body]]; intros Hwhole; simpl;
       solve_related.
     (* what is left: the worlds of the induction hypotheses only grow *)
-    all: eauto.
+    all: grow.
   Qed.
+
+  #[export] Instance related_vc (w : World) :
+    Related (RelContract acc RV ↣ RelProp acc RV) w (@vcg.vc V1 LV1) (@vcg.vc V2 LV2).
+  Proof using HLV Hpreorder Hweaken. unfold vcg.vc. solve_related. Qed.
 
   (* the verification condition of a FOAS contract *)
   Lemma rel_vc (c : Foas.Contract) (w : World) :

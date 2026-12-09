@@ -33,8 +33,12 @@ From Phoas Require Import programmingLanguage foas phoas hoas vcGen.
   (*wp is a precondition*)
   (* If the generated weakest precondition holds, running the program will yield a result for wich the postcondition holds.  *)
   (* It might be better to prove this for wp with arbitrary input and map and applying here for a better induction hypothesis  *)
-  Lemma wpPreconditionHoas : forall  (post : PL.Value->Hoas.prop) (stm : PL.Stm)  (inp : PL.Value) (arg : string) result fname,       
-  (Phoas.semant (vcg.wp Phoas.valueLogicalValue stm (vcg.ignore_map (Hoas.hoas_to_phoas ∘  post)) {[arg := inp]})) 
+  (* contract: the contract of the function, which specifies its recursive
+     calls. Once evalStm can evaluate recursive calls, this needs an induction
+     on the evaluation, with the contract as induction hypothesis for them. *)
+  Lemma wpPreconditionHoas : forall  (post : PL.Value->Hoas.prop) (stm : PL.Stm)  (inp : PL.Value) (arg : string) result fname
+    (contract : Phoas.Contract PL.Value),
+  (Phoas.semant (vcg.wp Phoas.valueLogicalValue stm contract (vcg.ignore_map (Hoas.hoas_to_phoas ∘  post)) {[arg := inp]})) 
   ->
   (PL.evalProg (PL.Fun fname arg stm ) inp result)-> Hoas.semant (post result ).
   Proof.
@@ -54,9 +58,9 @@ From Phoas Require Import programmingLanguage foas phoas hoas vcGen.
   intros Hvc pre prog arg post Heq inp result Hpre Heval.
   subst c.
   destruct prog as [functionName param body].
-  simpl in Hvc.
+  unfold vcg.vc_just_hoas in Hvc. simpl in Hvc.
   specialize (Hvc inp Hpre).
-  apply (@wpPreconditionHoas (post inp) body (arg inp) param result functionName).
+  eapply (@wpPreconditionHoas (post inp) body (arg inp) param result functionName).
   - apply Hoas.preserves_semantics. exact Hvc.
   - exact Heval.
   Qed.

@@ -268,6 +268,9 @@ Section Vcg.
 
   Notation "□ A" := (WfBox acc A%wf) (at level 50, A at level 9) : wf_scope.
 
+  (* a chain of growing worlds: acc w0 w1, acc w1 w2, ... gives acc w0 wn *)
+  Local Ltac grow := repeat first [ eassumption | reflexivity | (etransitivity; [eassumption |]) ].
+
   (* stores *)
 
   Lemma wf_store_weaken (w w' : World) (store : stringmap V) :
@@ -276,6 +279,38 @@ Section Vcg.
     intros Hacc Hstore x.
     eapply wf_option_weaken; eauto.
   Qed.
+
+  (* propositions and contracts *)
+
+  Lemma wf_prop_weaken (w w' : World) (p : Phoas.prop V) :
+    acc w w' -> WfProp acc wf_V w p -> WfProp acc wf_V w' p.
+  Proof using Hpreorder Hweaken V World acc wf_V.
+    intros Hacc Hp. revert w' Hacc.
+    induction Hp as [w | w | w l r Hl IHl Hr IHr | w l r Hl IHl Hr IHr | w l r Hl IHl Hr IHr
+                    | w f Hf IH | w f Hf IH | w r a b Ha Hb]; intros w' Hacc.
+    - constructor.
+    - constructor.
+    - constructor; auto.
+    - constructor; auto.
+    - constructor; auto.
+    - constructor. intros v w1 Hacc1 Hv. apply Hf; eauto.
+    - constructor. intros v w1 Hacc1 Hv. apply Hf; eauto.
+    - constructor; eapply wf_weaken; eauto.
+  Qed.
+
+  Lemma wf_contract_weaken (w w' : World) (c : Phoas.Contract V) :
+    acc w w' -> WfContract acc wf_V w c -> WfContract acc wf_V w' c.
+  Proof using Hpreorder Hweaken V World acc wf_V.
+    intros Hacc Hc. revert w' Hacc.
+    induction Hc as [w f Hf IH | w pre prog arg post Hpre Harg Hpost]; intros w' Hacc.
+    - constructor. intros v w1 Hacc1 Hv. apply Hf; eauto.
+    - constructor.
+      + eapply wf_prop_weaken; eauto.
+      + eapply wf_weaken; eauto.
+      + intros r w1 Hacc1 Hr. apply Hpost; eauto.
+  Qed.
+
+  (* stores *)
 
   Lemma wf_store_singleton (w : World) (x : string) (v : V) :
     wf_V w v -> WfStore wf_V w {[x := v]}.
@@ -448,6 +483,34 @@ Section Vcg.
     exact Hstore.
   Qed.
 
+  Lemma wf_assertWstore (w : World) (p : Phoas.prop V) (Hp : WfProp acc wf_V w p) :
+    WfWstore WfUnit w (vcg.assertWstore p).
+  Proof using Hpreorder V World acc wf_V.
+    unfold vcg.assertWstore.
+    intros post Hpost store Hstore.
+    constructor; [exact Hp |].
+    apply (Hpost w ltac:(reflexivity) tt I).
+    exact Hstore.
+  Qed.
+
+  Lemma wf_angelic (w : World) :
+    WfWstore wf_V w (@vcg.angelic V).
+  Proof using Hpreorder Hweaken V World acc wf_V.
+    unfold vcg.angelic.
+    intros post Hpost store Hstore.
+    constructor. intros v w1 Hacc1 Hv.
+    apply Hpost; [exact Hacc1 | exact Hv | eapply wf_store_weaken; eauto].
+  Qed.
+
+  Lemma wf_demonic (w : World) :
+    WfWstore wf_V w (@vcg.demonic V).
+  Proof using Hpreorder Hweaken V World acc wf_V.
+    unfold vcg.demonic.
+    intros post Hpost store Hstore.
+    constructor. intros v w1 Hacc1 Hv.
+    apply Hpost; [exact Hacc1 | exact Hv | eapply wf_store_weaken; eauto].
+  Qed.
+
   Lemma wf_demonicWstore {A : Set} (wf_A : WF World A) (w : World)
     (m1 m2 : vcg.Wstore V A) (Hm1 : WfWstore wf_A w m1) (Hm2 : WfWstore wf_A w m2) :
     WfWstore wf_A w (vcg.demonicWstore m1 m2).
@@ -481,11 +544,40 @@ Section Vcg.
         * exact Hb.
   Qed.
 
-  Lemma wf_exec_stm (stm : PL.Stm) (w : World) :
-    WfWstore wf_V w (vcg.exec_stm LV stm).
+  Lemma wf_exec_call (w : World) (inp : V) (c : Phoas.Contract V)
+    (Hinp : wf_V w inp) (Hc : WfContract acc wf_V w c) :
+    WfWstore wf_V w (vcg.exec_call inp c).
   Proof using HLV Hpreorder Hweaken LV V World acc wf_V.
-    revert w.
-    induction stm; intros w; simpl.
+    revert Hinp.
+    induction Hc as [w f Hf IH | w pre prog arg post Hpre Harg Hpost]; intros Hinp; simpl.
+    - (* the logic variables are chosen angelically *)
+      eapply wf_bind; [apply wf_angelic |].
+      intros w1 Hacc1 v Hv.
+      apply IH; [exact Hacc1 | exact Hv | eapply wf_weaken; eauto].
+    - (* the input is the argument of the contract *)
+      eapply wf_bind.
+      { apply wf_assertWstore. constructor; [exact Harg | exact Hinp]. }
+      intros w1 Hacc1 _ _.
+      (* the precondition holds *)
+      eapply wf_bind.
+      { apply wf_assertWstore. eapply wf_prop_weaken; eauto. }
+      intros w2 Hacc2 _ _.
+      (* the result is chosen demonically *)
+      eapply wf_bind; [apply wf_demonic |].
+      intros w3 Hacc3 r Hr.
+      (* and the postcondition holds for it *)
+      eapply wf_bind.
+      { apply wf_assumeWstore. apply (Hpost r w3); [grow | exact Hr]. }
+      intros w4 Hacc4 _ _.
+      apply wf_ret. eapply wf_weaken; eauto.
+  Qed.
+
+  Lemma wf_exec_stm (stm : PL.Stm) (w : World) (c : Phoas.Contract V)
+    (Hc : WfContract acc wf_V w c) :
+    WfWstore wf_V w (vcg.exec_stm LV stm c).
+  Proof using HLV Hpreorder Hweaken LV V World acc wf_V.
+    revert w Hc.
+    induction stm; intros w Hc; simpl.
     - apply wf_exec_arith.
     - eapply wf_bind.
       + apply wf_exec_arith.
@@ -497,7 +589,7 @@ Section Vcg.
           -- apply wf_insertWstore. eapply wf_weaken; eauto.
           -- intros w3 Hacc3 _ _.
              eapply wf_bind.
-             ++ apply IHstm.
+             ++ apply IHstm. apply (wf_contract_weaken (w := w)); [grow | exact Hc].
              ++ intros w4 Hacc4 result Hresult.
                 eapply wf_bind.
                 ** apply wf_restoreWstore.
@@ -515,17 +607,22 @@ Section Vcg.
       + (* the condition holds *)
         eapply wf_bind.
         * apply wf_assumeWstore. exact Hcmp.
-        * intros w3 Hacc3 _ _. apply IHstm1.
+        * intros w3 Hacc3 _ _. apply IHstm1. apply (wf_contract_weaken (w := w)); [grow | exact Hc].
       + (* the condition does not hold *)
         eapply wf_bind.
         * apply wf_assumeWstore. constructor; [exact Hcmp | constructor].
-        * intros w3 Hacc3 _ _. apply IHstm2.
+        * intros w3 Hacc3 _ _. apply IHstm2. apply (wf_contract_weaken (w := w)); [grow | exact Hc].
+    - (* a recursive call is specified by the contract *)
+      eapply wf_bind; [apply wf_exec_arith |].
+      intros w1 Hacc1 inp Hinp.
+      apply wf_exec_call; [exact Hinp | apply (wf_contract_weaken (w := w)); [grow | exact Hc]].
   Qed.
 
-  Lemma wf_wp (stm : PL.Stm) (w : World)
+  Lemma wf_wp (stm : PL.Stm) (w : World) (c : Phoas.Contract V)
     (post : V -> stringmap V -> Phoas.prop V) (store : stringmap V)
+    (Hc : WfContract acc wf_V w c)
     (Hpost : (□ (WfPost wf_V)) w post) (Hstore : WfStore wf_V w store) :
-    WfProp acc wf_V w (vcg.wp LV stm post store).
+    WfProp acc wf_V w (vcg.wp LV stm c post store).
   Proof using HLV Hpreorder Hweaken LV V World acc wf_V.
     unfold vcg.wp.
     eapply wf_exec_stm; eauto.
@@ -556,24 +653,34 @@ Section Vcg.
       + exact Hresult.
   Qed.
 
-  Lemma wf_vc (c : Phoas.Contract V) (w : World) (Hc : WfContract acc wf_V w c) :
-    WfProp acc wf_V w (vcg.vc LV c).
+  Lemma wf_vc_body (whole c : Phoas.Contract V) (w : World)
+    (Hwhole : WfContract acc wf_V w whole) (Hc : WfContract acc wf_V w c) :
+    WfProp acc wf_V w (vcg.vc_body LV whole c).
   Proof using HLV Hpreorder Hweaken LV V World acc wf_V.
-    induction Hc as [w f Hf IH | w pre prog arg post Hpre Harg Hpost]; simpl.
+    revert Hwhole.
+    induction Hc as [w f Hf IH | w pre prog arg post Hpre Harg Hpost]; intros Hwhole; simpl.
     - (* the logic variable *)
       constructor.
       intros v w1 Hacc1 Hv.
-      apply IH; assumption.
+      apply IH; [exact Hacc1 | exact Hv | eapply wf_contract_weaken; eauto].
     - destruct prog as [functionName param body].
       constructor; [exact Hpre |].
       (* weakest precondition of the body *)
       apply wf_wp.
+      + (* recursive calls are specified by the whole contract *)
+        exact Hwhole.
       + (* postcondition *)
         intros w1 Hacc1 result_v Hresult store Hstore.
         unfold vcg.ignore_map.
         apply Hpost; assumption.
       + (* initial store: the parameter is bound to the argument *)
         apply wf_store_singleton. exact Harg.
+  Qed.
+
+  Lemma wf_vc (c : Phoas.Contract V) (w : World) (Hc : WfContract acc wf_V w c) :
+    WfProp acc wf_V w (vcg.vc LV c).
+  Proof using HLV Hpreorder Hweaken LV V World acc wf_V.
+    apply wf_vc_body; exact Hc.
   Qed.
 
 End Vcg.

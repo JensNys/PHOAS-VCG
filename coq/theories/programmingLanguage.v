@@ -50,7 +50,9 @@ Inductive Stm : Set :=
   | Expr (a : Arith)
   | Let (var:string) (a : Arith) (body:Stm)
   (* if a1 r a2 then s1 else s2 *)
-  | If (r : Relop) (a1 a2 : Arith) (s1 s2 : Stm).
+  | If (r : Relop) (a1 a2 : Arith) (s1 s2 : Stm)
+  | Recurse (arg : Arith).
+
 Inductive Prog : Set :=
   | Fun (functionName : string) (param : string) (body : Stm).
   
@@ -116,18 +118,6 @@ Inductive wfarith (Γ : stringset) : Arith -> Prop :=
   wfarith Γ a1 ->
   wfarith Γ a2 ->
   wfarith Γ (Add a1 a2).
-
-
-
-Inductive wfStm (Γ : stringset)  : Stm -> Prop :=
-  | WfExpr (a : Arith) :  wfarith Γ a -> wfStm Γ (Expr a)
-  | WfLet (var:string) (a : Arith) (body:Stm) : wfarith Γ a -> wfStm (union Γ (singleton var)) body-> wfStm Γ (Let var a body)
-  | WfIf (r : Relop) (a1 a2 : Arith) (s1 s2 : Stm) : wfarith Γ a1 -> wfarith Γ a2 -> wfStm Γ s1 -> wfStm Γ s2 -> wfStm Γ (If r a1 a2 s1 s2).
-
-
-Inductive wfProg : Prog -> Prop :=
-  | WfFun name param body: wfStm  (singleton param) body -> wfProg (Fun name param  body ).
-  
 
 
   (*als ik een store heb en x \in (dom store) -> exists y: some y = lookup x store*)

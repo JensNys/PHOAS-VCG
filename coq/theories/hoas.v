@@ -69,6 +69,14 @@ Inductive prop : Set :=
         HoareTriple (phoas_to_hoas pre) prog arg (fun r => phoas_to_hoas (post r))
     end.
 
+  (* and the other way around *)
+  Fixpoint hoas_to_phoas_contract (c : Contract) : Phoas.Contract PL.Value :=
+    match c with
+    | ForallC f => Phoas.ForallC (fun v => hoas_to_phoas_contract (f v))
+    | HoareTriple pre prog arg post =>
+        Phoas.HoareTriple (hoas_to_phoas pre) prog arg (fun r => hoas_to_phoas (post r))
+    end.
+
   (* the HOAS contract of a FOAS contract, via the PHOAS contract: the logic
      variables become meta-level values *)
   Definition foas_contract_to_hoas_contract (c : Foas.Contract) : Contract :=
@@ -100,6 +108,16 @@ Inductive prop : Set :=
   - simpl. f_equal. unfold "∘".  extensionality v. apply H.
   - simpl. f_equal. unfold "∘".  extensionality v. apply H.
   - simpl. reflexivity.
+  Qed.
+
+
+
+  Lemma inverse_contract (c : Phoas.Contract PL.Value) :
+    hoas_to_phoas_contract (phoas_to_hoas_contract c) = c.
+  Proof.
+  induction c as [f IH | pre prog arg post]; simpl.
+  - f_equal. extensionality v. apply IH.
+  - rewrite inverse_formula. f_equal. extensionality r. apply inverse_formula.
   Qed.
 
 
