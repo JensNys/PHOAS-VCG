@@ -411,7 +411,11 @@ Class RelLogicalValue {World V1 V2 : Set} (LV1 : Phoas.LogicalValue V1) (LV2 : P
   (RV : Rel World V1 V2) := {
   rel_lit : forall w n, RV w (LV1.(Phoas.lit) n) (LV2.(Phoas.lit) n);
   rel_add : forall w a1 a2 b1 b2, RV w a1 a2 -> RV w b1 b2 ->
-            RV w (LV1.(Phoas.add) a1 b1) (LV2.(Phoas.add) a2 b2)
+            RV w (LV1.(Phoas.add) a1 b1) (LV2.(Phoas.add) a2 b2);
+  rel_sub : forall w a1 a2 b1 b2, RV w a1 a2 -> RV w b1 b2 ->
+            RV w (LV1.(Phoas.sub) a1 b1) (LV2.(Phoas.sub) a2 b2);
+  rel_mul : forall w a1 a2 b1 b2, RV w a1 a2 -> RV w b1 b2 ->
+            RV w (LV1.(Phoas.mul) a1 b1) (LV2.(Phoas.mul) a2 b2)
 }.
 
 #[export] Instance related_lit {World V1 V2 : Set} {LV1 : Phoas.LogicalValue V1}
@@ -424,6 +428,18 @@ Class RelLogicalValue {World V1 V2 : Set} (LV1 : Phoas.LogicalValue V1) (LV2 : P
   (w : World) :
   Related (RV ↣ RV ↣ RV) w (@Phoas.add V1 LV1) (@Phoas.add V2 LV2).
 Proof. intros a1 a2 Ha b1 b2 Hb. apply rel_add; assumption. Qed.
+
+#[export] Instance related_sub {World V1 V2 : Set} {LV1 : Phoas.LogicalValue V1}
+  {LV2 : Phoas.LogicalValue V2} {RV : Rel World V1 V2} {HLV : RelLogicalValue LV1 LV2 RV}
+  (w : World) :
+  Related (RV ↣ RV ↣ RV) w (@Phoas.sub V1 LV1) (@Phoas.sub V2 LV2).
+Proof. intros a1 a2 Ha b1 b2 Hb. apply rel_sub; assumption. Qed.
+
+#[export] Instance related_mul {World V1 V2 : Set} {LV1 : Phoas.LogicalValue V1}
+  {LV2 : Phoas.LogicalValue V2} {RV : Rel World V1 V2} {HLV : RelLogicalValue LV1 LV2 RV}
+  (w : World) :
+  Related (RV ↣ RV ↣ RV) w (@Phoas.mul V1 LV1) (@Phoas.mul V2 LV2).
+Proof. intros a1 a2 Ha b1 b2 Hb. apply rel_mul; assumption. Qed.
 
 (* every variable is bound in both stores or in neither, to related values *)
 Definition RelStore {World V1 V2 : Set} (RV : Rel World V1 V2) :
@@ -443,7 +459,11 @@ Inductive RelArith (Γ : stringmap PL.Value) : PL.Value -> PL.Arith -> Prop :=
   | RelVar x v :
       Γ !! x = Some v -> RelArith Γ v (PL.Var x)
   | RelAdd v1 v2 a1 a2 :
-      RelArith Γ v1 a1 -> RelArith Γ v2 a2 -> RelArith Γ (Z.add v1 v2) (PL.Add a1 a2).
+      RelArith Γ v1 a1 -> RelArith Γ v2 a2 -> RelArith Γ (Z.add v1 v2) (PL.Add a1 a2)
+  | RelSub v1 v2 a1 a2 :
+      RelArith Γ v1 a1 -> RelArith Γ v2 a2 -> RelArith Γ (Z.sub v1 v2) (PL.Sub a1 a2)
+  | RelMul v1 v2 a1 a2 :
+      RelArith Γ v1 a1 -> RelArith Γ v2 a2 -> RelArith Γ (Z.mul v1 v2) (PL.Mul a1 a2).
 
 (* Relating values to readers [R PL.Arith]: in every larger store, the reader,
    run in the scope of that store, gives an expression related to the value.
@@ -465,9 +485,21 @@ Proof.
   constructor; assumption.
 Qed.
 
+Lemma rel_sub_arith (Γ : stringmap PL.Value) (a1 : PL.Value) (a2 : PL.Arith) (b1 : PL.Value) (b2 : PL.Arith) :
+  RelArith Γ a1 a2 -> RelArith Γ b1 b2 ->
+  RelArith Γ (Phoas.valueLogicalValue.(Phoas.sub) a1 b1) (Phoas.arithLogicalValue.(Phoas.sub) a2 b2).
+Proof. intros Ha Hb. constructor; assumption. Qed.
+
+Lemma rel_mul_arith (Γ : stringmap PL.Value) (a1 : PL.Value) (a2 : PL.Arith) (b1 : PL.Value) (b2 : PL.Arith) :
+  RelArith Γ a1 a2 -> RelArith Γ b1 b2 ->
+  RelArith Γ (Phoas.valueLogicalValue.(Phoas.mul) a1 b1) (Phoas.arithLogicalValue.(Phoas.mul) a2 b2).
+Proof. intros Ha Hb. constructor; assumption. Qed.
+
 #[export] Instance rel_lv_arith : RelLogicalValue Phoas.valueLogicalValue Phoas.arithLogicalValue RelArith := {
   rel_lit := rel_lit_arith;
-  rel_add := rel_add_arith
+  rel_add := rel_add_arith;
+  rel_sub := rel_sub_arith;
+  rel_mul := rel_mul_arith
 }.
 
 Lemma rel_weaken_arith (Γ Γ' : stringmap PL.Value) (v : PL.Value) (a : PL.Arith) :
@@ -478,6 +510,8 @@ Proof.
   - constructor.
   - (* a lookup that succeeds in Γ also succeeds in the larger Γ' *)
     constructor. eapply lookup_weaken; eassumption.
+  - constructor; assumption.
+  - constructor; assumption.
   - constructor; assumption.
 Qed.
 
@@ -500,9 +534,21 @@ Proof.
   constructor; [apply Ha | apply Hb]; exact Hsub.
 Qed.
 
+Lemma rel_sub_reader (Γ : stringmap PL.Value) (a1 : PL.Value) (a2 : Phoas.R PL.Arith) (b1 : PL.Value) (b2 : Phoas.R PL.Arith) :
+  RelReader Γ a1 a2 -> RelReader Γ b1 b2 ->
+  RelReader Γ (Phoas.valueLogicalValue.(Phoas.sub) a1 b1) (Phoas.R_logicVariable.(Phoas.sub) a2 b2).
+Proof. intros Ha Hb Γ' Hsub. constructor; [apply Ha | apply Hb]; exact Hsub. Qed.
+
+Lemma rel_mul_reader (Γ : stringmap PL.Value) (a1 : PL.Value) (a2 : Phoas.R PL.Arith) (b1 : PL.Value) (b2 : Phoas.R PL.Arith) :
+  RelReader Γ a1 a2 -> RelReader Γ b1 b2 ->
+  RelReader Γ (Phoas.valueLogicalValue.(Phoas.mul) a1 b1) (Phoas.R_logicVariable.(Phoas.mul) a2 b2).
+Proof. intros Ha Hb Γ' Hsub. constructor; [apply Ha | apply Hb]; exact Hsub. Qed.
+
 #[export] Instance rel_lv_reader : RelLogicalValue Phoas.valueLogicalValue Phoas.R_logicVariable RelReader := {
   rel_lit := rel_lit_reader;
-  rel_add := rel_add_reader
+  rel_add := rel_add_reader;
+  rel_sub := rel_sub_reader;
+  rel_mul := rel_mul_reader
 }.
 
 (* [RelReader] is closed under weakening by construction *)

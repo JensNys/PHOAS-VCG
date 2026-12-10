@@ -45,7 +45,9 @@ Inductive prop (A : Set) : Set :=
   Class LogicalValue (V: Set) :=
   {
   lit : PL.Value -> V;
-  add : V -> V -> V
+  add : V -> V -> V;
+  sub : V -> V -> V;
+  mul : V -> V -> V
   }.
 
   (* comparison of logic variables; only needed to give a semantics to PHOAS propositions *)
@@ -57,7 +59,9 @@ Inductive prop (A : Set) : Set :=
   #[global] Instance valueLogicalValue : LogicalValue (PL.Value) :=
   {
   lit := id;
-  add := Z.add
+  add := Z.add;
+  sub := Z.sub;
+  mul := Z.mul
   }.
 
   #[global] Instance valueLogicalComparison : LogicalComparison (PL.Value) :=
@@ -75,6 +79,8 @@ Inductive prop (A : Set) : Set :=
                                        end
 
       | PL.Add l r=> add (interp_to_va_default VA l store) (interp_to_va_default VA r store)
+      | PL.Sub l r=> sub (interp_to_va_default VA l store) (interp_to_va_default VA r store)
+      | PL.Mul l r=> mul (interp_to_va_default VA l store) (interp_to_va_default VA r store)
     end.
     
     Fixpoint interp_to_va_crash (V : Set) (VA: LogicalValue V) (a : PL.Arith) (store:stringmap V) : option V :=
@@ -90,12 +96,32 @@ Inductive prop (A : Set) : Set :=
             | Some rv => Some (add lv rv)
             end
         end
+    | PL.Sub l r =>
+        match interp_to_va_crash VA l store with
+        | None => None
+        | Some lv =>
+            match interp_to_va_crash VA r store with
+            | None => None
+            | Some rv => Some (sub lv rv)
+            end
+        end
+    | PL.Mul l r =>
+        match interp_to_va_crash VA l store with
+        | None => None
+        | Some lv =>
+            match interp_to_va_crash VA r store with
+            | None => None
+            | Some rv => Some (mul lv rv)
+            end
+        end
     end.
 
   #[global] Instance arithLogicalValue : LogicalValue PL.Arith :=
   {
   lit := PL.Lit;
-  add := PL.Add
+  add := PL.Add;
+  sub := PL.Sub;
+  mul := PL.Mul
   }.
 
 
@@ -170,7 +196,13 @@ Inductive prop (A : Set) : Set :=
     lit i:= ret (PL.Lit i);
     add x y := bind x (fun v1 =>
               bind y (fun v2 =>
-              ret (PL.Add v1 v2)))
+              ret (PL.Add v1 v2)));
+    sub x y := bind x (fun v1 =>
+              bind y (fun v2 =>
+              ret (PL.Sub v1 v2)));
+    mul x y := bind x (fun v1 =>
+              bind y (fun v2 =>
+              ret (PL.Mul v1 v2)))
     }.
 
 

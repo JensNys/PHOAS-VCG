@@ -34,6 +34,8 @@ Module Smtlib.
     | PL.Lit n => z_to_smtlib n
     | PL.Var x => var_to_smtlib x
     | PL.Add a1 a2 => "(+ " ++ arith_to_smtlib a1 ++ " " ++ arith_to_smtlib a2 ++ ")"
+    | PL.Sub a1 a2 => "(- " ++ arith_to_smtlib a1 ++ " " ++ arith_to_smtlib a2 ++ ")"
+    | PL.Mul a1 a2 => "(* " ++ arith_to_smtlib a1 ++ " " ++ arith_to_smtlib a2 ++ ")"
     end.
 
   Definition relop_to_smtlib (r : Relop) : string :=
@@ -58,10 +60,10 @@ Module Smtlib.
     end.
 
   (* For a closed proposition the model has nothing left to choose (the
-     domain and the arithmetic are fixed by LIA), so p is satisfiable exactly
+     domain and the arithmetic are fixed by NIA), so p is satisfiable exactly
      when it holds: "sat" means p holds, "unsat" means it does not. *)
   Definition validity_script (p : Foas.prop) : string :=
-    "(set-logic LIA)" ++ newline ++
+    "(set-logic NIA)" ++ newline ++
     "(assert " ++ prop_to_smtlib p ++ ")" ++ newline ++
     "(check-sat)" ++ newline ++
     "(exit)" ++ newline.

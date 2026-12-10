@@ -133,7 +133,9 @@ End Props.
 (* the operations of a logic variable preserve well-formedness *)
 Class WfLogicalValue {World V : Set} (LV : Phoas.LogicalValue V) (wf_V : WF World V) := {
   wf_lit : forall w n, wf_V w (LV.(Phoas.lit) n);
-  wf_add : forall w a b, wf_V w a -> wf_V w b -> wf_V w (LV.(Phoas.add) a b)
+  wf_add : forall w a b, wf_V w a -> wf_V w b -> wf_V w (LV.(Phoas.add) a b);
+  wf_sub : forall w a b, wf_V w a -> wf_V w b -> wf_V w (LV.(Phoas.sub) a b);
+  wf_mul : forall w a b, wf_V w a -> wf_V w b -> wf_V w (LV.(Phoas.mul) a b)
 }.
 
 (* every variable in the store is bound to a well-formed value *)
@@ -170,9 +172,19 @@ Proof.
   constructor; assumption.
 Qed.
 
+Lemma wf_sub_arith (Γ : stringset) (a b : PL.Arith) :
+  WfArith Γ a -> WfArith Γ b -> WfArith Γ (Phoas.arithLogicalValue.(Phoas.sub) a b).
+Proof. intros Ha Hb. constructor; assumption. Qed.
+
+Lemma wf_mul_arith (Γ : stringset) (a b : PL.Arith) :
+  WfArith Γ a -> WfArith Γ b -> WfArith Γ (Phoas.arithLogicalValue.(Phoas.mul) a b).
+Proof. intros Ha Hb. constructor; assumption. Qed.
+
 #[export] Instance wf_lv_arith : WfLogicalValue Phoas.arithLogicalValue WfArith := {
   wf_lit := wf_lit_arith;
-  wf_add := wf_add_arith
+  wf_add := wf_add_arith;
+  wf_sub := wf_sub_arith;
+  wf_mul := wf_mul_arith
 }.
 
 Lemma wf_weaken_arith (Γ Γ' : stringset) (a : PL.Arith) :
@@ -182,6 +194,8 @@ Proof.
   induction Ha.
   - constructor.
   - constructor. set_solver.
+  - constructor; assumption.
+  - constructor; assumption.
   - constructor; assumption.
 Qed.
 
@@ -203,9 +217,19 @@ Proof.
   constructor; [apply Ha | apply Hb]; exact Hsub.
 Qed.
 
+Lemma wf_sub_reader (Γ : stringset) (a b : Phoas.R PL.Arith) :
+  WfReader Γ a -> WfReader Γ b -> WfReader Γ (Phoas.R_logicVariable.(Phoas.sub) a b).
+Proof. intros Ha Hb Γ' Hsub. constructor; [apply Ha | apply Hb]; exact Hsub. Qed.
+
+Lemma wf_mul_reader (Γ : stringset) (a b : Phoas.R PL.Arith) :
+  WfReader Γ a -> WfReader Γ b -> WfReader Γ (Phoas.R_logicVariable.(Phoas.mul) a b).
+Proof. intros Ha Hb Γ' Hsub. constructor; [apply Ha | apply Hb]; exact Hsub. Qed.
+
 #[export] Instance wf_lv_reader : WfLogicalValue Phoas.R_logicVariable WfReader := {
   wf_lit := wf_lit_reader;
-  wf_add := wf_add_reader
+  wf_add := wf_add_reader;
+  wf_sub := wf_sub_reader;
+  wf_mul := wf_mul_reader
 }.
 
 (* [WfReader] is closed under weakening by construction *)
@@ -358,6 +382,8 @@ Section Vcg.
     - (* if x is in the store, its value is well-formed; otherwise we default to lit 0 *)
       destruct (Hstore x); [apply wf_lit | assumption].
     - apply wf_add; assumption.
+    - apply wf_sub; assumption.
+    - apply wf_mul; assumption.
   Qed.
 
   Lemma wf_interp_to_va_crash (a : PL.Arith) (w : World) (store : stringmap V)
@@ -370,6 +396,12 @@ Section Vcg.
     - destruct IHa1; [constructor |].
       destruct IHa2; [constructor |].
       constructor. apply wf_add; assumption.
+    - destruct IHa1; [constructor |].
+      destruct IHa2; [constructor |].
+      constructor. apply wf_sub; assumption.
+    - destruct IHa1; [constructor |].
+      destruct IHa2; [constructor |].
+      constructor. apply wf_mul; assumption.
   Qed.
 
   Lemma wf_foas_to_phoas (p : Foas.prop) (w : World) (store : stringmap V)
@@ -540,6 +572,26 @@ Section Vcg.
       + intros w2 Hacc2 b Hb.
         eapply wf_ret.
         apply wf_add.
+        * eapply wf_weaken; eauto.
+        * exact Hb.
+    - (* Sub *)
+      simpl. eapply wf_bind; eauto.
+      intros w1 Hacc1 a Ha.
+      eapply wf_bind with (wf_A := wf_V).
+      + apply IHa2.
+      + intros w2 Hacc2 b Hb.
+        eapply wf_ret.
+        apply wf_sub.
+        * eapply wf_weaken; eauto.
+        * exact Hb.
+    - (* Mul *)
+      simpl. eapply wf_bind; eauto.
+      intros w1 Hacc1 a Ha.
+      eapply wf_bind with (wf_A := wf_V).
+      + apply IHa2.
+      + intros w2 Hacc2 b Hb.
+        eapply wf_ret.
+        apply wf_mul.
         * eapply wf_weaken; eauto.
         * exact Hb.
   Qed.

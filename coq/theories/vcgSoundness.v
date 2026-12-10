@@ -34,7 +34,7 @@ Lemma rel_arith_interp_to_va_crash (Γ : stringmap PL.Value) (v : PL.Value) (a :
 Proof.
   intro Ha.
   induction Ha; simpl; eauto.
-  rewrite IHHa1, IHHa2. reflexivity.
+  all: rewrite IHHa1, IHHa2; reflexivity.
 Qed.
 
 Lemma semant_hoas_foas_env (Γ : stringmap PL.Value) (hoas_prop : Hoas.prop) (foas_prop : Foas.prop) :
@@ -90,6 +90,8 @@ Proof.
   - reflexivity.
   - congruence.
   - f_equal; auto.
+  - f_equal; auto.
+  - f_equal; auto.
 Qed.
 
 Lemma rel_contract_semant (h : Hoas.Contract) (c : Foas.Contract) :
@@ -119,6 +121,8 @@ Proof.
     destruct H as [v Hv].
     rewrite Hv.
     constructor. exact Hv.
+  - constructor; assumption.
+  - constructor; assumption.
   - constructor; assumption.
 Qed.
 

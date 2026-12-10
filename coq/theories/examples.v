@@ -110,4 +110,126 @@ change (Foas.semant vc).
 
 
 
+  (* ---------------------------------------------------------------- *)
+  (* Examples from the Haskell implementation                         *)
+  (* ---------------------------------------------------------------- *)
+  (* The Rocq language is smaller: functions have one parameter and there
+     is no Assign or Seq. So max, modulo and distributive (two or three
+     parameters) and the testingScope examples (Assign, Seq) are left out. *)
+
+  (* add_5_to_1_with_var, as a function: f(y) = let x = 5 in x + 1 *)
+  Definition add5to1 : PL.Prog :=
+    PL.Fun "add5to1" "y"
+      (PL.Let "x" (PL.Expr (PL.Lit 5))
+         (PL.Expr (PL.Add (PL.Var "x") (PL.Lit 1)))).
+
+  (* forall y, add5to1(y) = result -> result = 6 *)
+  Definition add5to1_contract : Foas.Contract :=
+    Foas.MkContract "y" Foas.T add5to1 (PL.Var "y") "result"
+      (Foas.Cmp Equal (PL.Var "result") (PL.Lit 6)).
+
+  Compute vcg.vc_foas add5to1_contract.
+
+  Example add5to1_vc : Foas.semant (vcg.vc_foas add5to1_contract).
+  Proof.
+    let vc := eval vm_compute in (vcg.vc_foas add5to1_contract) in
+    change (Foas.semant vc).
+    unfold Foas.semant; cbn. intros y _. reflexivity.
+  Qed.
+
+  (* absoluteValue: abs(x) = if x < 0 then 0 - x else x *)
+  Definition absoluteValue : PL.Prog :=
+    PL.Fun "abs" "x"
+      (PL.If SmallerThan (PL.Var "x") (PL.Lit 0)
+         (PL.Expr (PL.Sub (PL.Lit 0) (PL.Var "x")))
+         (PL.Expr (PL.Var "x"))).
+
+  (* forall x, abs(x) = result -> result >= 0 /\ result >= x *)
+  Definition absoluteValue_contract : Foas.Contract :=
+    Foas.MkContract "x" Foas.T absoluteValue (PL.Var "x") "result"
+      (Foas.And
+         (Foas.Cmp GreaterThanEqual (PL.Var "result") (PL.Lit 0))
+         (Foas.Cmp GreaterThanEqual (PL.Var "result") (PL.Var "x"))).
+
+  Compute vcg.vc_foas absoluteValue_contract.
+
+  (* look up the logic variables in the store of the FOAS semantics *)
+  Local Ltac simpl_store :=
+    repeat first [ rewrite lookup_insert_eq in *
+                 | rewrite lookup_insert_ne in * by congruence ];
+    cbn in *.
+
+  Example absoluteValue_vc : Foas.semant (vcg.vc_foas absoluteValue_contract).
+  Proof.
+    let vc := eval vm_compute in (vcg.vc_foas absoluteValue_contract) in
+    change (Foas.semant vc).
+    unfold Foas.semant; cbn. unfold semant_Relop. intros n _. simpl_store.
+    split; intros H; simpl_store; lia.
+  Qed.
+
+  (* mySum: sum(x) = if 0 = x then 0 else let r = sum(x - 1) in x + r *)
+  Definition mySum : PL.Prog :=
+    PL.Fun "sum" "x"
+      (PL.If Equal (PL.Lit 0) (PL.Var "x")
+         (PL.Expr (PL.Lit 0))
+         (PL.Let "recursive_result" (PL.Recurse (PL.Sub (PL.Var "x") (PL.Lit 1)))
+            (PL.Expr (PL.Add (PL.Var "x") (PL.Var "recursive_result"))))).
+
+  (* forall in, in >= 0 -> sum(in) = result -> 2 * result = in * (in + 1) *)
+  Definition mySum_contract : Foas.Contract :=
+    Foas.MkContract "in"
+      (Foas.Cmp GreaterThanEqual (PL.Var "in") (PL.Lit 0))
+      mySum (PL.Var "in") "result"
+      (Foas.Cmp Equal
+         (PL.Mul (PL.Lit 2) (PL.Var "result"))
+         (PL.Mul (PL.Var "in") (PL.Add (PL.Var "in") (PL.Lit 1)))).
+
+  (* the recursive call asserts the precondition for in - 1 and assumes
+     the postcondition for its result *)
+  Compute vcg.vc_foas mySum_contract.
+
+  (* the postcondition is nonlinear, so nia instead of lia *)
+  Example mySum_vc : Foas.semant (vcg.vc_foas mySum_contract).
+  Proof.
+    let vc := eval vm_compute in (vcg.vc_foas mySum_contract) in
+    change (Foas.semant vc).
+    unfold Foas.semant; cbn. unfold semant_Relop. intros n Hn. simpl_store. split.
+    - intros H0. simpl_store. nia.
+    - intros Hneq. exists (n - 1). simpl_store.
+      split; [reflexivity |]. split; [lia |].
+      intros r Hr. simpl_store. nia.
+  Qed.
+
+  (* a contract that does not hold: sum(1) = 1, but 1 * (1 + 2) = 3 *)
+  Definition mySum_wrong_contract : Foas.Contract :=
+    Foas.MkContract "in"
+      (Foas.Cmp GreaterThanEqual (PL.Var "in") (PL.Lit 0))
+      mySum (PL.Var "in") "result"
+      (Foas.Cmp Equal
+         (PL.Mul (PL.Lit 2) (PL.Var "result"))
+         (PL.Mul (PL.Var "in") (PL.Add (PL.Var "in") (PL.Lit 2)))).
+
+  (* infiniteProg: infinite(x) = infinite(x) *)
+  Definition infiniteProg : PL.Prog :=
+    PL.Fun "infinite" "x" (PL.Recurse (PL.Var "x")).
+
+  (* contracts are partial correctness: infinite never returns, so any
+     postcondition holds, even F *)
+  Definition infinite_contract1 : Foas.Contract :=
+    Foas.MkContract "x" Foas.T infiniteProg (PL.Var "x") "result"
+      (Foas.Cmp Equal (PL.Var "result") (PL.Lit 1)).
+
+  Definition infinite_contract2 : Foas.Contract :=
+    Foas.MkContract "x" Foas.T infiniteProg (PL.Var "x") "result" Foas.F.
+
+  Compute vcg.vc_foas infinite_contract2.
+
+  Example infinite_vc2 : Foas.semant (vcg.vc_foas infinite_contract2).
+  Proof.
+    let vc := eval vm_compute in (vcg.vc_foas infinite_contract2) in
+    change (Foas.semant vc).
+    unfold Foas.semant; cbn. unfold semant_Relop. intros x _.
+    exists x. repeat split. intros r Hr. exact Hr.
+  Qed.
+
 End Examples.

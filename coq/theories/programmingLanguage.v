@@ -43,7 +43,9 @@ Definition Value := Z.
 Inductive Arith : Set :=
   | Lit (n : Value)
   | Var (x : string)
-  | Add (a1 a2 : Arith).
+  | Add (a1 a2 : Arith)
+  | Sub (a1 a2 : Arith)
+  | Mul (a1 a2 : Arith).
 (* Value is an alias for Z, so read number literals in Lit as Z *)
 Arguments Lit _%_Z.
 Inductive Stm : Set :=
@@ -75,7 +77,15 @@ Inductive evalArith (store : stringmap Value) :
   | EvalAdd a b v1 v2 :
       evalArith store a v1 ->
       evalArith store b v2 ->
-      evalArith store (Add a b) (v1 + v2).
+      evalArith store (Add a b) (v1 + v2)
+  | EvalSub a b v1 v2 :
+      evalArith store a v1 ->
+      evalArith store b v2 ->
+      evalArith store (Sub a b) (v1 - v2)
+  | EvalMul a b v1 v2 :
+      evalArith store a v1 ->
+      evalArith store b v2 ->
+      evalArith store (Mul a b) (v1 * v2).
 
 Local Close Scope Z_scope.
 
@@ -122,7 +132,15 @@ Inductive wfarith (Γ : stringset) : Arith -> Prop :=
 | WfAdd a1 a2 :
   wfarith Γ a1 ->
   wfarith Γ a2 ->
-  wfarith Γ (Add a1 a2).
+  wfarith Γ (Add a1 a2)
+| WfSub a1 a2 :
+  wfarith Γ a1 ->
+  wfarith Γ a2 ->
+  wfarith Γ (Sub a1 a2)
+| WfMul a1 a2 :
+  wfarith Γ a1 ->
+  wfarith Γ a2 ->
+  wfarith Γ (Mul a1 a2).
 
 
   (*als ik een store heb en x \in (dom store) -> exists y: some y = lookup x store*)
@@ -152,6 +170,16 @@ intros x H.
     | Add l r =>
         match interp_arith store l, interp_arith store r with
         | Some lv, Some rv => Some (Z.add lv rv)
+        | _, _ => None
+        end
+    | Sub l r =>
+        match interp_arith store l, interp_arith store r with
+        | Some lv, Some rv => Some (Z.sub lv rv)
+        | _, _ => None
+        end
+    | Mul l r =>
+        match interp_arith store l, interp_arith store r with
+        | Some lv, Some rv => Some (Z.mul lv rv)
         | _, _ => None
         end
     end.

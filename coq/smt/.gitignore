@@ -2,3 +2,6 @@
 succ_smt.ml
 succ_smt.mli
 succ_vc.smt2
+examples_smt.ml
+examples_smt.mli
+vc_*.smt2

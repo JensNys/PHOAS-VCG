@@ -60,9 +60,13 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
   | PL.Var x => lookupWstore x
   | PL.Add a1 a2 => bind (exec_arith VA a1)  (fun x =>
                     bind (exec_arith VA a2)  (fun y =>
-                    ret (VA.(Phoas.add) x y)
-  
-  ))
+                    ret (VA.(Phoas.add) x y)))
+  | PL.Sub a1 a2 => bind (exec_arith VA a1)  (fun x =>
+                    bind (exec_arith VA a2)  (fun y =>
+                    ret (VA.(Phoas.sub) x y)))
+  | PL.Mul a1 a2 => bind (exec_arith VA a1)  (fun x =>
+                    bind (exec_arith VA a2)  (fun y =>
+                    ret (VA.(Phoas.mul) x y)))
   end.
 
   (* the proposition p has to hold, and so does the rest of the computation *)
