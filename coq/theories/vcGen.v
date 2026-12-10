@@ -105,7 +105,7 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
   Fixpoint exec_stm (V:Set) (VA : Phoas.LogicalValue V) (stm : PL.Stm) (contract : Phoas.Contract V) : (Wstore V V):=
   match stm with
   | PL.Expr a => exec_arith VA a
-  | PL.Let var a body => bind (exec_arith VA a)                    (fun  x =>
+  | PL.Let var a body => bind (exec_stm VA a contract)                    (fun  x =>
                          bind (lookupWstore_safe var)            (fun  previous =>
                          bind (insertWstore var x)               (fun _ =>
                          bind (exec_stm VA body contract)        (fun result =>

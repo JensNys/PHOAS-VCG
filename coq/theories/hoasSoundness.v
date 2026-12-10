@@ -34,8 +34,9 @@ From Phoas Require Import programmingLanguage foas phoas hoas vcGen.
   (* If the generated weakest precondition holds, running the program will yield a result for wich the postcondition holds.  *)
   (* It might be better to prove this for wp with arbitrary input and map and applying here for a better induction hypothesis  *)
   (* contract: the contract of the function, which specifies its recursive
-     calls. Once evalStm can evaluate recursive calls, this needs an induction
-     on the evaluation, with the contract as induction hypothesis for them. *)
+     calls. As stated this lemma is too weak: wp assumes the contract's
+     postcondition for every recursive call, so it needs a hypothesis that the
+     contract holds for the calls, proven by induction on the evaluation. *)
   Lemma wpPreconditionHoas : forall  (post : PL.Value->Hoas.prop) (stm : PL.Stm)  (inp : PL.Value) (arg : string) result fname
     (contract : Phoas.Contract PL.Value),
   (Phoas.semant (vcg.wp Phoas.valueLogicalValue stm contract (vcg.ignore_map (Hoas.hoas_to_phoas ∘  post)) {[arg := inp]})) 

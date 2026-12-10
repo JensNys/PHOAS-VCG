@@ -12,7 +12,7 @@ Module Examples.
   (* succ(x) = let one = 1 in x + one *)
   Definition succ : PL.Prog :=
     PL.Fun "succ" "x"
-      (PL.Let "one" (PL.Lit 1)
+      (PL.Let "one" (PL.Expr (PL.Lit 1))
          (PL.Expr (PL.Add (PL.Var "x") (PL.Var "one")))).
 
 

@@ -580,7 +580,8 @@ Section Vcg.
     induction stm; intros w Hc; simpl.
     - apply wf_exec_arith.
     - eapply wf_bind.
-      + apply wf_exec_arith.
+      + apply IHstm1.
+        apply Hc.
       + intros w1 Hacc1 v Hv.
         eapply wf_bind.
         * apply wf_lookupWstore_safe.
@@ -589,7 +590,7 @@ Section Vcg.
           -- apply wf_insertWstore. eapply wf_weaken; eauto.
           -- intros w3 Hacc3 _ _.
              eapply wf_bind.
-             ++ apply IHstm. apply (wf_contract_weaken (w := w)); [grow | exact Hc].
+             ++ apply IHstm2. apply (wf_contract_weaken (w := w)); [grow | exact Hc].
              ++ intros w4 Hacc4 result Hresult.
                 eapply wf_bind.
                 ** apply wf_restoreWstore.

@@ -48,7 +48,7 @@ Inductive Arith : Set :=
 Arguments Lit _%_Z.
 Inductive Stm : Set :=
   | Expr (a : Arith)
-  | Let (var:string) (a : Arith) (body:Stm)
+  | Let (var:string) (a : Stm) (body:Stm)
   (* if a1 r a2 then s1 else s2 *)
   | If (r : Relop) (a1 a2 : Arith) (s1 s2 : Stm)
   | Recurse (arg : Arith).
@@ -80,32 +80,37 @@ Inductive evalArith (store : stringmap Value) :
 Local Close Scope Z_scope.
 
 (* big step semantics for statements *)
-Inductive evalStm (store : stringmap Value) :
+Inductive evalStm (p : Prog) (store : stringmap Value) :
     Stm -> Value * stringmap Value -> Prop :=
   | EvalExpr a v :
       evalArith store a v ->
-      evalStm store (Expr a) (v, store)
-  | EvalLet x a body v result store' :
-      evalArith store a v ->
-      evalStm (<[x := v]> store) body (result, store') ->
-      evalStm store (Let x a body) (result, delete x store')
+      evalStm p store (Expr a) (v, store)
+  | EvalLet x s body v result store1 store2 :
+      evalStm p store s (v,store1) ->
+      evalStm p (<[x := v]> store1) body (result, store2) ->
+      evalStm p store (Let x s body) (result, delete x store2)
   | EvalIfTrue r a1 a2 s1 s2 v1 v2 result :
       evalArith store a1 v1 ->
       evalArith store a2 v2 ->
       semant_Relop r v1 v2 ->
-      evalStm store s1 result ->
-      evalStm store (If r a1 a2 s1 s2) result
+      evalStm p store s1 result ->
+      evalStm p store (If r a1 a2 s1 s2) result
   | EvalIfFalse r a1 a2 s1 s2 v1 v2 result :
       evalArith store a1 v1 ->
       evalArith store a2 v2 ->
       ~ semant_Relop r v1 v2 ->
-      evalStm store s2 result ->
-      evalStm store (If r a1 a2 s1 s2) result.
+      evalStm p store s2 result ->
+      evalStm p store (If r a1 a2 s1 s2) result
+  | EvalRecurse f param body arg v result store' :
+      p = Fun f param body ->
+      evalArith store arg v ->
+      evalStm p {[param := v]} body (result, store') ->
+      evalStm p store (Recurse arg) (result, store).
 
 (* big step semantics for programs *)
 Inductive evalProg : Prog -> Value -> Value -> Prop :=
   | EvalFunc f param body input result store' :
-      evalStm {[param := input]} body (result, store') ->
+      evalStm (Fun f param body) {[param := input]} body (result, store') ->
       evalProg (Fun f param body) input result.
 
 Inductive wfarith (Γ : stringset) : Arith -> Prop :=
