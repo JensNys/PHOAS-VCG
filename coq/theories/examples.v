@@ -167,6 +167,26 @@ change (Foas.semant vc).
     split; intros H; simpl_store; lia.
   Qed.
 
+  (* square(x) = x * x *)
+  Definition square : PL.Prog :=
+    PL.Fun "square" "x" (PL.Expr (PL.Mul (PL.Var "x") (PL.Var "x"))).
+
+  (* forall x, square(x) = result -> result = x * x *)
+  Definition square_contract : Foas.Contract :=
+    Foas.MkContract "x" Foas.T square (PL.Var "x") "result"
+      (Foas.Cmp Equal (PL.Var "result") (PL.Mul (PL.Var "x") (PL.Var "x"))).
+
+  (* forall x, True -> x * x = x * x *)
+  Compute vcg.vc_foas square_contract.
+
+  Example square_vc : Foas.semant (vcg.vc_foas square_contract).
+  Proof.
+    let vc := eval vm_compute in (vcg.vc_foas square_contract) in
+    change (Foas.semant vc).
+    unfold Foas.semant; cbn. unfold semant_Relop. intros n _. simpl_store.
+    reflexivity.
+  Qed.
+
   (* mySum: sum(x) = if 0 = x then 0 else let r = sum(x - 1) in x + r *)
   Definition mySum : PL.Prog :=
     PL.Fun "sum" "x"

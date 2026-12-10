@@ -21,6 +21,7 @@ Definition contracts : list (string * Foas.Contract) :=
     ("positive", Examples.positive_contract);
     ("add5to1", Examples.add5to1_contract);
     ("absoluteValue", Examples.absoluteValue_contract);
+    ("square", Examples.square_contract);
     ("mySum", Examples.mySum_contract);
     ("mySum_wrong", Examples.mySum_wrong_contract);
     ("infinite1", Examples.infinite_contract1);
