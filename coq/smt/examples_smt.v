@@ -18,16 +18,14 @@ Extract Constant write_file =>
 Definition contracts : list (string * Foas.ProgContract) :=
   [ ("succ", [Examples.succ_contract]);
     ("succ_shifted", [Examples.succ_shifted_contract]);
-    ("positive", [Examples.positive_contract]);
-    ("add5to1", [Examples.add5to1_contract]);
     ("absoluteValue", [Examples.absoluteValue_contract]);
     ("square", [Examples.square_contract]);
     ("mySum", [Examples.mySum_contract]);
-    ("mySum_wrong", [Examples.mySum_wrong_contract]);
+    ("mySum2", Examples.mySum2_program_contract);
     ("infinite1", [Examples.infinite_contract1]);
     ("infinite2", [Examples.infinite_contract2]);
-    ("quadruple", Examples.quadruple_program_contract);
-    ("even_odd", Examples.even_odd_contract);
+    ("even_odd_boolean", Examples.even_odd_boolean_contract);
+    ("even_odd_correct", Examples.even_odd_correct_contract);
     ("main", Examples.main_program_contract) ].
 
 Definition export (c : string * Foas.ProgContract) : unit :=

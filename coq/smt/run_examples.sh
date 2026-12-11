@@ -2,7 +2,7 @@
 # Generate the verification conditions of all example contracts, export them
 # to vc_<name>.smt2 and check each with z3. A verification condition is
 # closed, so "sat" means it holds (and so does the contract), "unsat" means
-# it does not. mySum_wrong is a contract that does not hold.
+# it does not. mySum2 has a verification condition that does not hold.
 set -eu
 cd "$(dirname "$0")/.."
 

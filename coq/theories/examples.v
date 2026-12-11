@@ -11,12 +11,7 @@ Local Open Scope Z_scope.
 (* Example programs in the object language. *)
 Module Examples.
 
-  (* succ(x) = let one = 1 in x + one *)
-  Definition succ : PL.Func :=
-    PL.Fun "succ" "x"
-      (PL.Let "one" (PL.Expr (PL.Lit 1))
-         (PL.Expr (PL.Add (PL.Var "x") (PL.Var "one")))).
-
+  
 
   Definition example : Foas.prop :=
   Foas.Forall "x" (Foas.Cmp SmallerThan (PL.Var "x") (PL.Add (PL.Var "x") (PL.Lit 0))).
@@ -26,14 +21,23 @@ Module Examples.
   Definition phoas_example {V : Set} `{Phoas.LogicalValue V} : Phoas.prop V :=
     Phoas.Forall (fun x => Phoas.Cmp SmallerThanEqual x (Phoas.add x (Phoas.lit 1))).
 
-  (* instantiated with readers it becomes a FOAS proposition *)
-  Compute Phoas.phoas_to_foas ∅ phoas_example.
 
-  (* instantiated with values it has a semantics *)
-  Example phoas_example_holds : Phoas.semant (V := PL.Value) phoas_example.
-  Proof. cbn. intros v. unfold semant_Relop. lia. Qed.
-  
+  (* ---------------------------------------------------------------- *)
+  (* succ                                                             *)
+  (* ---------------------------------------------------------------- *)
 
+  (* succ(x) = let one = 1 in x + one *)
+    Definition succ : PL.Func :=
+      PL.Fun "succ" "x"
+        (PL.Let "one" (PL.Expr (PL.Lit 1))
+          (PL.Expr (PL.Add (PL.Var "x") (PL.Var "one")))).
+
+
+  (* look up the logic variables in the store of the FOAS semantics *)
+  Local Ltac simpl_store :=
+    repeat first [ rewrite lookup_insert_eq in *
+                 | rewrite lookup_insert_ne in * by congruence ];
+    cbn in *.
 
   (* forall x, x >= 0 -> succ(x) = result -> result > 0 /\ result > x *)
   Definition succ_contract : Foas.FuncContract :=
@@ -59,8 +63,7 @@ Module Examples.
   Proof.
   let vc := eval vm_compute in (vcg.vc_foas [succ_contract]) in
 change (Foas.semant vc).
-    unfold Foas.semant; cbn. split; [| exact I]. intros arg Hpre;
-    rewrite !lookup_insert_eq in *; cbn in *.
+    unfold Foas.semant; cbn. split; [| exact I]. intros arg Hpre. simpl_store.
      lia.
   Qed.
 
@@ -80,68 +83,15 @@ change (Foas.semant vc).
   Proof.
   let vc := eval vm_compute in (vcg.vc_foas [succ_shifted_contract]) in
 change (Foas.semant vc).
-    unfold Foas.semant; cbn. split; [| exact I]. intros arg Hpre;
-    rewrite !lookup_insert_eq in *; cbn in *.
+    unfold Foas.semant; cbn. split; [| exact I]. intros arg Hpre. simpl_store.
      lia.
   Qed.
 
-  (* positive(x) = if x > 0 then x + 1 else 1 *)
-  Definition positive : PL.Func :=
-    PL.Fun "positive" "x"
-      (PL.If GreaterThan (PL.Var "x") (PL.Lit 0)
-         (PL.Expr (PL.Add (PL.Var "x") (PL.Lit 1)))
-         (PL.Expr (PL.Lit 1))).
-
-  (* forall x, x >= 0 -> positive(x) = result -> result > 0 *)
-  Definition positive_contract : Foas.FuncContract :=
-    Foas.MkFuncContract positive
-      (Foas.MkContract "x"
-        (Foas.Cmp GreaterThanEqual (PL.Var "x") (PL.Lit 0))
-        (PL.Var "x") "result"
-        (Foas.Cmp GreaterThan (PL.Var "result") (PL.Lit 0))).
-
-  (* forall x, x >= 0 -> (x > 0 -> x + 1 > 0) /\ ((x > 0 -> False) -> 1 > 0) *)
-  Compute vcg.vc_foas [positive_contract].
-
-  Example positive_vc : Foas.semant (vcg.vc_foas [positive_contract]).
-  Proof.
-  let vc := eval vm_compute in (vcg.vc_foas [positive_contract]) in
-change (Foas.semant vc).
-    unfold Foas.semant; cbn. split; [| exact I]. intros arg Hpre;
-    rewrite !lookup_insert_eq in *; cbn in *.
-    split; intros; lia.
-  Qed.
-
-
-
 
   (* ---------------------------------------------------------------- *)
-  (* Examples from the Haskell implementation                         *)
+  (* absolute value                                                   *)
   (* ---------------------------------------------------------------- *)
-  (* The Rocq language is smaller: functions have one parameter and there
-     is no Assign or Seq. So max, modulo and distributive (two or three
-     parameters) and the testingScope examples (Assign, Seq) are left out. *)
 
-  (* add_5_to_1_with_var, as a function: f(y) = let x = 5 in x + 1 *)
-  Definition add5to1 : PL.Func :=
-    PL.Fun "add5to1" "y"
-      (PL.Let "x" (PL.Expr (PL.Lit 5))
-         (PL.Expr (PL.Add (PL.Var "x") (PL.Lit 1)))).
-
-  (* forall y, add5to1(y) = result -> result = 6 *)
-  Definition add5to1_contract : Foas.FuncContract :=
-    Foas.MkFuncContract add5to1
-      (Foas.MkContract "y" Foas.T (PL.Var "y") "result"
-        (Foas.Cmp Equal (PL.Var "result") (PL.Lit 6))).
-
-  Compute vcg.vc_foas [add5to1_contract].
-
-  Example add5to1_vc : Foas.semant (vcg.vc_foas [add5to1_contract]).
-  Proof.
-    let vc := eval vm_compute in (vcg.vc_foas [add5to1_contract]) in
-    change (Foas.semant vc).
-    unfold Foas.semant; cbn. split; [| exact I]. intros y _. reflexivity.
-  Qed.
 
   (* absoluteValue: abs(x) = if x < 0 then 0 - x else x *)
   Definition absoluteValue : PL.Func :=
@@ -160,11 +110,7 @@ change (Foas.semant vc).
 
   Compute vcg.vc_foas [absoluteValue_contract].
 
-  (* look up the logic variables in the store of the FOAS semantics *)
-  Local Ltac simpl_store :=
-    repeat first [ rewrite lookup_insert_eq in *
-                 | rewrite lookup_insert_ne in * by congruence ];
-    cbn in *.
+  
 
   Example absoluteValue_vc : Foas.semant (vcg.vc_foas [absoluteValue_contract]).
   Proof.
@@ -174,6 +120,9 @@ change (Foas.semant vc).
     split; intros H; simpl_store; lia.
   Qed.
 
+  (* ---------------------------------------------------------------- *)
+  (* square                                                           *)
+  (* ---------------------------------------------------------------- *)
   (* square(x) = x * x *)
   Definition square : PL.Func :=
     PL.Fun "square" "x" (PL.Expr (PL.Mul (PL.Var "x") (PL.Var "x"))).
@@ -194,6 +143,10 @@ change (Foas.semant vc).
     unfold Foas.semant; cbn. split; [| exact I]. unfold semant_Relop. intros n _. simpl_store.
     reflexivity.
   Qed.
+
+  (* ---------------------------------------------------------------- *)
+  (* sum.                                                             *)
+  (* ---------------------------------------------------------------- *)
 
   (* mySum: sum(x) = if 0 = x then 0 else let r = sum(x - 1) in x + r *)
   Definition mySum : PL.Func :=
@@ -229,16 +182,56 @@ change (Foas.semant vc).
       intros r Hr. simpl_store. nia.
   Qed.
 
-  (* a contract that does not hold: sum(1) = 1, but 1 * (1 + 2) = 3 *)
-  Definition mySum_wrong_contract : Foas.FuncContract :=
-    Foas.MkFuncContract mySum
+  (* mySum2: the same as mySum, but the recursive call calls mySum:
+     sum2(x) = if 0 = x then 0 else let r = sum(x - 1) in x + r *)
+  Definition mySum2 : PL.Func :=
+    PL.Fun "sum2" "x"
+      (PL.If Equal (PL.Lit 0) (PL.Var "x")
+         (PL.Expr (PL.Lit 0))
+         (PL.Let "recursive_result" (PL.Call "sum" (PL.Sub (PL.Var "x") (PL.Lit 1)))
+            (PL.Expr (PL.Add (PL.Var "x") (PL.Var "recursive_result"))))).
+
+  (* the normal contract for sum2:
+     forall in, in >= 0 -> sum2(in) = result -> 2 * result = in * (in + 1) *)
+  Definition mySum2_contract : Foas.FuncContract :=
+    Foas.MkFuncContract mySum2
       (Foas.MkContract "in"
         (Foas.Cmp GreaterThanEqual (PL.Var "in") (PL.Lit 0))
         (PL.Var "in") "result"
         (Foas.Cmp Equal
            (PL.Mul (PL.Lit 2) (PL.Var "result"))
-           (PL.Mul (PL.Var "in") (PL.Add (PL.Var "in") (PL.Lit 2))))).
+           (PL.Mul (PL.Var "in") (PL.Add (PL.Var "in") (PL.Lit 1))))).
 
+  (* a trivial contract for sum: forall in, True -> sum(in) = result -> True *)
+  Definition mySum_trivial_contract : Foas.FuncContract :=
+    Foas.MkFuncContract mySum
+      (Foas.MkContract "in" Foas.T (PL.Var "in") "result" Foas.T).
+
+  Definition mySum2_program_contract : Foas.ProgContract :=
+    [mySum2_contract; mySum_trivial_contract].
+
+  (* the call in sum2 only knows the trivial contract of sum, so nothing is
+     known about its result r, and 2 * (in + r) = in * (in + 1) cannot be
+     proven. The contract of sum2 still holds at runtime: the VCG is
+     incomplete, because it only uses the contracts of called functions. *)
+  Compute vcg.vc_foas mySum2_program_contract.
+
+  (* the verification condition is false: take in = 1 and r = 5 *)
+  Example mySum2_vc_false : ~ Foas.semant (vcg.vc_foas mySum2_program_contract).
+  Proof.
+    let vc := eval vm_compute in (vcg.vc_foas mySum2_program_contract) in
+    change (~ Foas.semant vc).
+    unfold Foas.semant; cbn. unfold semant_Relop. intros [Hsum2 _].
+    specialize (Hsum2 1 ltac:(simpl_store; lia)). simpl_store.
+    destruct Hsum2 as [_ Hrec].
+    destruct (Hrec ltac:(lia)) as [v [Hv [_ Hpost]]]. simpl_store.
+    specialize (Hpost 5 I). simpl_store. lia.
+  Qed.
+
+
+  (* ---------------------------------------------------------------- *)
+  (* infinite programs                                                *)
+  (* ---------------------------------------------------------------- *)
   (* infiniteProg: infinite(x) = infinite(x) *)
   Definition infiniteProg : PL.Func :=
     PL.Fun "infinite" "x" (PL.Call "infinite" (PL.Var "x")).
@@ -268,47 +261,10 @@ change (Foas.semant vc).
   (* Programs with more than one function                             *)
   (* ---------------------------------------------------------------- *)
 
-  (* double(x) = x + x *)
-  Definition double : PL.Func :=
-    PL.Fun "double" "x" (PL.Expr (PL.Add (PL.Var "x") (PL.Var "x"))).
 
-  (* quadruple(x) = let y = double(x) in double(y) *)
-  Definition quadruple : PL.Func :=
-    PL.Fun "quadruple" "x"
-      (PL.Let "y" (PL.Call "double" (PL.Var "x"))
-         (PL.Call "double" (PL.Var "y"))).
-
-  (* forall x, double(x) = result -> result = 2 * x *)
-  Definition double_contract : Foas.FuncContract :=
-    Foas.MkFuncContract double
-      (Foas.MkContract "x" Foas.T (PL.Var "x") "result"
-        (Foas.Cmp Equal (PL.Var "result") (PL.Mul (PL.Lit 2) (PL.Var "x")))).
-
-  (* forall x, quadruple(x) = result -> result = 4 * x *)
-  Definition quadruple_contract : Foas.FuncContract :=
-    Foas.MkFuncContract quadruple
-      (Foas.MkContract "x" Foas.T (PL.Var "x") "result"
-        (Foas.Cmp Equal (PL.Var "result") (PL.Mul (PL.Lit 4) (PL.Var "x")))).
-
-  (* the program contract: the calls in quadruple use the contract of double *)
-  Definition quadruple_program_contract : Foas.ProgContract :=
-    [double_contract; quadruple_contract].
-
-  Compute vcg.vc_foas quadruple_program_contract.
-
-  Example quadruple_vc : Foas.semant (vcg.vc_foas quadruple_program_contract).
-  Proof.
-    let vc := eval vm_compute in (vcg.vc_foas quadruple_program_contract) in
-    change (Foas.semant vc).
-    unfold Foas.semant; cbn. unfold semant_Relop. split; [| split; [| exact I]].
-    - (* double *)
-      intros n _. simpl_store. lia.
-    - (* quadruple: both calls use the contract of double *)
-      intros n _. exists n. simpl_store. split; [reflexivity |]. split; [exact I |].
-      intros y Hy. simpl_store. exists y. simpl_store. split; [reflexivity |]. split; [exact I |].
-      intros r Hr. simpl_store. lia.
-  Qed.
-
+  (* ---------------------------------------------------------------- *)
+  (* even/odd                                                         *)
+  (* ---------------------------------------------------------------- *)
   (* mutual recursion:
      isEven(x) = if x = 0 then 1 else isOdd(x - 1)
      isOdd(x)  = if x = 0 then 0 else isEven(x - 1) *)
@@ -333,14 +289,30 @@ change (Foas.semant vc).
            (Foas.Cmp SmallerThanEqual (PL.Lit 0) (PL.Var "result"))
            (Foas.Cmp SmallerThanEqual (PL.Var "result") (PL.Lit 1)))).
 
-  Definition even_odd_contract : Foas.ProgContract :=
+  (* isEven returns 1 on even arguments:
+     forall x, x >= 0 -> isEven(2 * x) = result -> result = 1 *)
+  Definition correct_contract_even (func : PL.Func) : Foas.FuncContract :=
+    Foas.MkFuncContract func
+      (Foas.MkContract "x" (Foas.Cmp GreaterThanEqual (PL.Var "x") (PL.Lit 0))
+        (PL.Mul (PL.Lit 2) (PL.Var "x")) "result"
+        (Foas.Cmp Equal (PL.Var "result") (PL.Lit 1))).
+
+  (* isOdd returns 1 on odd arguments:
+     forall x, x >= 0 -> isOdd(2 * x + 1) = result -> result = 1 *)
+  Definition correct_contract_odd (func : PL.Func) : Foas.FuncContract :=
+    Foas.MkFuncContract func
+      (Foas.MkContract "x" (Foas.Cmp GreaterThanEqual (PL.Var "x") (PL.Lit 0))
+        (PL.Add (PL.Mul (PL.Lit 2) (PL.Var "x")) (PL.Lit 1)) "result"
+        (Foas.Cmp Equal (PL.Var "result") (PL.Lit 1))).
+
+  Definition even_odd_boolean_contract : Foas.ProgContract :=
     [boolean_contract isEven; boolean_contract isOdd].
 
-  Compute vcg.vc_foas even_odd_contract.
+  Compute vcg.vc_foas even_odd_boolean_contract.
 
-  Example even_odd_vc : Foas.semant (vcg.vc_foas even_odd_contract).
+  Example even_odd_boolean_vc : Foas.semant (vcg.vc_foas even_odd_boolean_contract).
   Proof.
-    let vc := eval vm_compute in (vcg.vc_foas even_odd_contract) in
+    let vc := eval vm_compute in (vcg.vc_foas even_odd_boolean_contract) in
     change (Foas.semant vc).
     unfold Foas.semant; cbn. unfold semant_Relop. split; [| split; [| exact I]].
     all: intros n Hn; simpl_store; split; intros Hcond; simpl_store; [lia |].
@@ -348,6 +320,33 @@ change (Foas.semant vc).
     all: intros r Hr; simpl_store; lia.
   Qed.
 
+  (* the contracts only speak about the arguments 2 * x and 2 * x + 1. The
+     call isOdd(2 * x - 1) in isEven uses the contract of isOdd with x - 1 as
+     its logic variable, because 2 * (x - 1) + 1 = 2 * x - 1. In the same way
+     the call isEven(2 * x) in isOdd uses x. *)
+  Definition even_odd_correct_contract : Foas.ProgContract :=
+    [correct_contract_even isEven; correct_contract_odd isOdd].
+
+  Compute vcg.vc_foas even_odd_correct_contract.
+
+  Example even_odd_correct_vc : Foas.semant (vcg.vc_foas even_odd_correct_contract).
+  Proof.
+    let vc := eval vm_compute in (vcg.vc_foas even_odd_correct_contract) in
+    change (Foas.semant vc).
+    unfold Foas.semant; cbn. unfold semant_Relop. split; [| split; [| exact I]].
+    - (* isEven(2 * n) *)
+      intros n Hn; simpl_store; split; intros Hcond; simpl_store; [lia |].
+      exists (n - 1); simpl_store; split; [lia |]; split; [lia |].
+      intros r Hr; simpl_store; lia.
+    - (* isOdd(2 * n + 1): the argument is never 0 *)
+      intros n Hn; simpl_store; split; intros Hcond; simpl_store; [lia |].
+      exists n; simpl_store; split; [lia |]; split; [lia |].
+      intros r Hr; simpl_store; lia.
+  Qed.
+
+  (* ---------------------------------------------------------------- *)
+  (* main: square(x) >= sum(x)                                        *)
+  (* ---------------------------------------------------------------- *)
   (* main(x) = let s = sum(x) in let q = square(x) in q - s
      mySum and square have their contracts from above *)
   Definition main : PL.Func :=
