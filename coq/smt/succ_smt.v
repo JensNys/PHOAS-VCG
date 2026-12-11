@@ -9,8 +9,9 @@
    Run it with ./run_succ.sh, which compiles this file, runs the extracted
    program (producing succ_vc.smt2) and calls z3 on the result. *)
 
-From Stdlib Require Import Strings.String Extraction ExtrOcamlBasic ExtrOcamlNativeString.
+From Stdlib Require Import Strings.String Lists.List Extraction ExtrOcamlBasic ExtrOcamlNativeString.
 From Phoas Require Import foas vcGen smtlib examples.
+Import ListNotations.
 
 (* writing a file, realised in OCaml *)
 Parameter write_file : string -> string -> unit.
@@ -27,7 +28,7 @@ Definition export_to_file (file : string) (p : Foas.prop) : unit :=
 (* the verification condition of the succ contract:
    forall x, x >= 0 -> succ(x) = result -> result > 0 /\ result > x *)
 Definition main : unit :=
-  export_to_file "succ_vc.smt2" (vcg.vc_foas Examples.succ_contract).
+  export_to_file "succ_vc.smt2" (vcg.vc_foas [Examples.succ_contract]).
 
 (* Rocq strings become OCaml strings (ExtrOcamlNativeString). That library
    refers to OCaml's String module, but stdpp also has a module String that

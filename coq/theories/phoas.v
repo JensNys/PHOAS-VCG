@@ -165,11 +165,19 @@ Inductive prop (A : Set) : Set :=
      
 
   (* A PHOAS contract: logic variables are introduced with ForallC, and a Hoare
-     triple {pre} program(arg) {result. post result} states the specification
-     of a call of the program with argument arg. *)
+     triple {pre} f(arg) {result. post result} states the specification of a
+     call of the function with argument arg. *)
   Inductive Contract (V : Set) : Set :=
     | ForallC (f : V -> Contract V)
-    | HoareTriple (pre : prop V) (program : PL.Prog) (arg : V) (post : V -> prop V).
+    | HoareTriple (pre : prop V) (arg : V) (post : V -> prop V).
+
+  (* The contract of a function. The function is kept outside of the binders of
+     the contract, so that the contract of a call can be found by name. *)
+  Inductive FuncContract (V : Set) : Set :=
+    | MkFuncContract (func : PL.Func) (contract : Contract V).
+
+  (* the contract of a program: the contracts of its functions *)
+  Definition ProgContract (V : Set) : Set := list (FuncContract V).
 
   (* the PHOAS contract of a FOAS contract: the logic variable and the result
      become PHOAS variables, and the argument is evaluated in the store of the
@@ -177,13 +185,22 @@ Inductive prop (A : Set) : Set :=
   Definition foas_contract_to_phoas_contract (V : Set) (VA : Phoas.LogicalValue V)
     (c : Foas.Contract) : Contract V :=
     match c with
-    | Foas.MkContract forallVar pre prog arg result post =>
+    | Foas.MkContract forallVar pre arg result post =>
         ForallC (fun v =>
           HoareTriple (foas_to_phoas VA pre {[ forallVar := v ]})
-            prog
             (interp_to_va_default VA arg {[ forallVar := v ]})
             (fun r => foas_to_phoas VA post ({[ forallVar := v ]} ∪ {[ result := r ]})))
     end.
+
+  Definition foas_func_contract_to_phoas_contract (V : Set) (VA : Phoas.LogicalValue V)
+    (c : Foas.FuncContract) : FuncContract V :=
+    match c with
+    | Foas.MkFuncContract func c => MkFuncContract func (foas_contract_to_phoas_contract VA c)
+    end.
+
+  Definition foas_prog_contract_to_phoas_contract (V : Set) (VA : Phoas.LogicalValue V)
+    (cs : Foas.ProgContract) : ProgContract V :=
+    map (foas_func_contract_to_phoas_contract VA) cs.
 
     
   Definition R (A : Set) : Set := stringset -> A.

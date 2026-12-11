@@ -89,15 +89,18 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
   Definition demonicWstore (V A : Set) (m1 m2 : Wstore V A) : Wstore V A :=
   fun post store => Phoas.And (m1 post store) (m2 post store).
 
-  (* A (recursive) call with input inp, specified by the contract of the
-     function: the logic variables of the contract are chosen angelically, the
-     input has to be the argument of the contract and the precondition has to
-     hold. The result is chosen demonically, and the postcondition may be
-     assumed for it. *)
+  (* the computation fails: nothing can be proven after it *)
+  Definition failWstore (V A : Set) : Wstore V A :=
+  fun post store => Phoas.F V.
+
+  (* A call with input inp, specified by the contract of the function: the
+     logic variables of the contract are chosen angelically, the input has to
+     be the argument of the contract and the precondition has to hold. The
+     result is chosen demonically, and the postcondition may be assumed for it. *)
   Fixpoint exec_call (V : Set) (inp : V) (contract : Phoas.Contract V) : Wstore V V :=
   match contract with
   | Phoas.ForallC f => bind (@angelic V) (fun v => exec_call inp (f v))
-  | Phoas.HoareTriple pre _ arg post =>
+  | Phoas.HoareTriple pre arg post =>
       bind (assertWstore (Phoas.Cmp Equal arg inp)) (fun _ =>
       bind (assertWstore pre)                       (fun _ =>
       bind (@demonic V)                             (fun result =>
@@ -105,99 +108,146 @@ Definition Wstore (V A:Set) := (A -> stringmap V -> Phoas.prop V) -> stringmap V
       ret result))))
   end.
 
-  (* contract: the contract of the function, used for its recursive calls *)
-  Fixpoint exec_stm (V:Set) (VA : Phoas.LogicalValue V) (stm : PL.Stm) (contract : Phoas.Contract V) : (Wstore V V):=
+  (* the contract of the function with the given name: the first one in the
+     list, like PL.lookupFunc *)
+  Fixpoint lookup_contract (V : Set) (name : string) (contracts : Phoas.ProgContract V)
+    : option (Phoas.Contract V) :=
+  match contracts with
+  | nil => None
+  | cons (Phoas.MkFuncContract func c) rest =>
+      if decide (PL.funcName func = name) then Some c else lookup_contract name rest
+  end.
+
+  (* contracts: the contracts of all functions of the program, used for calls.
+     A call of a function without a contract fails. *)
+  Fixpoint exec_stm (V:Set) (VA : Phoas.LogicalValue V) (stm : PL.Stm) (contracts : Phoas.ProgContract V) : (Wstore V V):=
   match stm with
   | PL.Expr a => exec_arith VA a
-  | PL.Let var a body => bind (exec_stm VA a contract)                    (fun  x =>
+  | PL.Let var a body => bind (exec_stm VA a contracts)          (fun  x =>
                          bind (lookupWstore_safe var)            (fun  previous =>
                          bind (insertWstore var x)               (fun _ =>
-                         bind (exec_stm VA body contract)        (fun result =>
+                         bind (exec_stm VA body contracts)       (fun result =>
                          bind (restoreWstore var previous)       (fun _ =>
-                         ret result
-                         
-                         )))))
+                         ret result)))))
   | PL.If r a1 a2 s1 s2 => bind (exec_arith VA a1) (fun v1 =>
                            bind (exec_arith VA a2) (fun v2 =>
                            demonicWstore
                              (bind (assumeWstore (Phoas.Cmp r v1 v2)) (fun _ =>
-                              exec_stm VA s1 contract))
+                              exec_stm VA s1 contracts))
                              (bind (assumeWstore (Phoas.Implies (Phoas.Cmp r v1 v2) (Phoas.F V))) (fun _ =>
-                              exec_stm VA s2 contract))))
-  | PL.Recurse a => bind (exec_arith VA a) (fun inp =>
-                    exec_call inp contract)
+                              exec_stm VA s2 contracts))))
+  | PL.Call name a => bind (exec_arith VA a) (fun inp =>
+                      match lookup_contract name contracts with
+                      | Some c => exec_call inp c
+                      | None => @failWstore V V
+                      end)
   end.
 
-  Definition wp (V:Set) (VA : Phoas.LogicalValue V) (stm : PL.Stm) (contract : Phoas.Contract V)
+  Definition wp (V:Set) (VA : Phoas.LogicalValue V) (stm : PL.Stm) (contracts : Phoas.ProgContract V)
     (post : V -> stringmap V -> Phoas.prop V)  (initStore : stringmap V) : Phoas.prop V :=
-  run (exec_stm VA stm contract) post initStore.
+  run (exec_stm VA stm contracts) post initStore.
 
   Definition ignore_map (V:Set) (post : V->Phoas.prop V) : V->stringmap V->Phoas.prop V :=
   fun result _ => post result.
-  
-  (* the verification condition of a PHOAS contract c, over any type of logic
-     variables. whole is the whole contract: recursive calls are specified by
-     it, while c is the part of it that is left to process. *)
-  Fixpoint vc_body (V:Set) (VA : Phoas.LogicalValue V) (whole contract : Phoas.Contract V) : Phoas.prop V :=
+
+  (* the verification condition of the contract c of function func, over any
+     type of logic variables. whole is the contract of the whole program:
+     calls are specified by it. *)
+  Fixpoint vc_body (V:Set) (VA : Phoas.LogicalValue V) (whole : Phoas.ProgContract V)
+    (func : PL.Func) (contract : Phoas.Contract V) : Phoas.prop V :=
   match contract with
-  | Phoas.ForallC f => Phoas.Forall (fun v => vc_body VA whole (f v))
-  | Phoas.HoareTriple pre prog arg post =>
-      match prog with
+  | Phoas.ForallC f => Phoas.Forall (fun v => vc_body VA whole func (f v))
+  | Phoas.HoareTriple pre arg post =>
+      match func with
       | PL.Fun functionName param body =>
           Phoas.Implies pre (wp VA body whole (ignore_map post) {[ param := arg ]})
       end
   end.
 
-  Definition vc (V:Set) (VA : Phoas.LogicalValue V) (contract : Phoas.Contract V) : Phoas.prop V :=
-  vc_body VA contract contract.
+  Definition vc_func (V:Set) (VA : Phoas.LogicalValue V) (whole : Phoas.ProgContract V)
+    (c : Phoas.FuncContract V) : Phoas.prop V :=
+  match c with Phoas.MkFuncContract func contract => vc_body VA whole func contract end.
 
-  (* the verification condition of a FOAS contract: translate the contract to
-     PHOAS, generate the verification condition and translate it back *)
-  Definition vc_hoas (c : Foas.Contract) : Hoas.prop :=
-  Hoas.phoas_to_hoas (vc Phoas.valueLogicalValue (Phoas.foas_contract_to_phoas_contract Phoas.valueLogicalValue c)).
+  (* the verification conditions of the function contracts cs *)
+  Fixpoint vc_list (V:Set) (VA : Phoas.LogicalValue V) (whole cs : Phoas.ProgContract V) : Phoas.prop V :=
+  match cs with
+  | nil => Phoas.T V
+  | cons c rest => Phoas.And (vc_func VA whole c) (vc_list VA whole rest)
+  end.
 
-  Definition vc_foas (c : Foas.Contract) : Foas.prop :=
-  Phoas.phoas_to_foas ∅ (vc Phoas.R_logicVariable (Phoas.foas_contract_to_phoas_contract Phoas.R_logicVariable c)).
+  (* the verification condition of a program contract: that of each function *)
+  Definition vc (V:Set) (VA : Phoas.LogicalValue V) (contracts : Phoas.ProgContract V) : Phoas.prop V :=
+  vc_list VA contracts contracts.
 
-  (* the verification condition of a HOAS contract, with whole as for vc_body *)
-  Fixpoint vc_just_hoas_body (whole c : Hoas.Contract) : Hoas.prop :=
+  (* the verification condition of a FOAS program contract: translate the
+     contract to PHOAS, generate the verification condition and translate it back *)
+  Definition vc_hoas (cs : Foas.ProgContract) : Hoas.prop :=
+  Hoas.phoas_to_hoas (vc Phoas.valueLogicalValue (Phoas.foas_prog_contract_to_phoas_contract Phoas.valueLogicalValue cs)).
+
+  Definition vc_foas (cs : Foas.ProgContract) : Foas.prop :=
+  Phoas.phoas_to_foas ∅ (vc Phoas.R_logicVariable (Phoas.foas_prog_contract_to_phoas_contract Phoas.R_logicVariable cs)).
+
+  (* the verification condition of a HOAS program contract, as for vc *)
+  Fixpoint vc_just_hoas_body (whole : Hoas.ProgContract) (func : PL.Func) (c : Hoas.Contract) : Hoas.prop :=
   match c with
-  | Hoas.ForallC f => Hoas.Forall (fun v => vc_just_hoas_body whole (f v))
-  | Hoas.HoareTriple pre prog arg post =>
-      match prog with
+  | Hoas.ForallC f => Hoas.Forall (fun v => vc_just_hoas_body whole func (f v))
+  | Hoas.HoareTriple pre arg post =>
+      match func with
       | PL.Fun functionName param body =>
           Hoas.Implies pre
-            (Hoas.phoas_to_hoas (wp Phoas.valueLogicalValue body (Hoas.hoas_to_phoas_contract whole)
+            (Hoas.phoas_to_hoas (wp Phoas.valueLogicalValue body (Hoas.hoas_to_phoas_prog_contract whole)
                (ignore_map (Hoas.hoas_to_phoas ∘ post)) {[ param := arg ]}))
       end
   end.
 
-  Definition vc_just_hoas (c : Hoas.Contract) : Hoas.prop :=
-  vc_just_hoas_body c c.
+  Definition vc_just_hoas_func (whole : Hoas.ProgContract) (c : Hoas.FuncContract) : Hoas.prop :=
+  match c with Hoas.MkFuncContract func contract => vc_just_hoas_body whole func contract end.
 
-  Lemma vc_body_phoas_to_hoas (whole c : Phoas.Contract PL.Value) :
-    Hoas.phoas_to_hoas (vc_body Phoas.valueLogicalValue whole c)
-    = vc_just_hoas_body (Hoas.phoas_to_hoas_contract whole) (Hoas.phoas_to_hoas_contract c).
+  Fixpoint vc_just_hoas_list (whole cs : Hoas.ProgContract) : Hoas.prop :=
+  match cs with
+  | nil => Hoas.T
+  | cons c rest => Hoas.And (vc_just_hoas_func whole c) (vc_just_hoas_list whole rest)
+  end.
+
+  Definition vc_just_hoas (cs : Hoas.ProgContract) : Hoas.prop :=
+  vc_just_hoas_list cs cs.
+
+  Lemma vc_body_phoas_to_hoas (whole : Phoas.ProgContract PL.Value) (func : PL.Func) (c : Phoas.Contract PL.Value) :
+    Hoas.phoas_to_hoas (vc_body Phoas.valueLogicalValue whole func c)
+    = vc_just_hoas_body (Hoas.phoas_to_hoas_prog_contract whole) func (Hoas.phoas_to_hoas_contract c).
   Proof.
-  induction c as [f IH | pre prog arg post]; simpl.
+  induction c as [f IH | pre arg post]; simpl.
   - f_equal. extensionality v. apply IH.
-  - destruct prog as [functionName param body]. simpl.
-    (* the contract and the postcondition go to HOAS and back *)
-    rewrite Hoas.inverse_contract.
+  - destruct func as [functionName param body]. simpl.
+    (* the contracts and the postcondition go to HOAS and back *)
+    rewrite Hoas.inverse_prog_contract.
     repeat f_equal. extensionality r. unfold "∘".
     symmetry. apply Hoas.inverse_formula.
   Qed.
 
-  (* generating the verification condition commutes with the translation to HOAS *)
-  Lemma vc_phoas_to_hoas (c : Phoas.Contract PL.Value) :
-    Hoas.phoas_to_hoas (vc Phoas.valueLogicalValue c) = vc_just_hoas (Hoas.phoas_to_hoas_contract c).
+  Lemma vc_list_phoas_to_hoas (whole cs : Phoas.ProgContract PL.Value) :
+    Hoas.phoas_to_hoas (vc_list Phoas.valueLogicalValue whole cs)
+    = vc_just_hoas_list (Hoas.phoas_to_hoas_prog_contract whole) (Hoas.phoas_to_hoas_prog_contract cs).
   Proof.
-  apply vc_body_phoas_to_hoas.
+  induction cs as [| [func c] rest IH]; simpl.
+  - reflexivity.
+  - rewrite IH, vc_body_phoas_to_hoas. reflexivity.
   Qed.
 
-  Lemma vc_hoas_unfold: forall (c : Foas.Contract), vc_hoas c = vc_just_hoas (Hoas.foas_contract_to_hoas_contract c).
+  (* generating the verification condition commutes with the translation to HOAS *)
+  Lemma vc_phoas_to_hoas (cs : Phoas.ProgContract PL.Value) :
+    Hoas.phoas_to_hoas (vc Phoas.valueLogicalValue cs) = vc_just_hoas (Hoas.phoas_to_hoas_prog_contract cs).
   Proof.
-  intros c. apply vc_phoas_to_hoas.
+  apply vc_list_phoas_to_hoas.
+  Qed.
+
+  Lemma vc_hoas_unfold: forall (cs : Foas.ProgContract),
+    vc_hoas cs = vc_just_hoas (Hoas.foas_prog_contract_to_hoas_contract cs).
+  Proof.
+  intros cs. unfold vc_hoas. rewrite vc_phoas_to_hoas.
+  unfold Hoas.phoas_to_hoas_prog_contract, Phoas.foas_prog_contract_to_phoas_contract,
+    Hoas.foas_prog_contract_to_hoas_contract.
+  rewrite map_map. reflexivity.
   Qed.
 
 End vcg.

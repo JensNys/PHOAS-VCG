@@ -59,30 +59,46 @@ Module Foas.
     semant' empty foasprop.
   
   
-  Inductive Contract := 
+  (* a contract, without the function it is about:
+     forall forallVar, {pre} _(arg) {resultName. post} *)
+  Inductive Contract :=
      | MkContract (forallVar : string)
-                   (pre : prop) 
-                   (prog : PL.Prog) 
-                   (arg : PL.Arith) 
-                   (resultName: string) 
+                   (pre : prop)
+                   (arg : PL.Arith)
+                   (resultName: string)
                    (post : prop).
 
-  
+  (* the contract of one function: the function satisfies the contract *)
+  Inductive FuncContract :=
+     | MkFuncContract (func : PL.Func) (contract : Contract).
 
+  (* the contract of a program: the contracts of its functions *)
+  Definition ProgContract := list FuncContract.
+
+  Definition contract_func (c : FuncContract) : PL.Func :=
+    match c with MkFuncContract func _ => func end.
+
+  (* the program of a program contract: the functions of its contracts *)
+  Definition program (cs : ProgContract) : PL.Prog :=
+    PL.Program (map contract_func cs).
 
   (*
-  running the program with the right precondition will yield a result with the right postcondition.
+  running the function with the right precondition will yield a result with the right postcondition.
   varName is the only introduced logic variable: the precondition can mention it,
-  and the program is called with the value of arg, an expression over varName.
+  and the function is called with the value of arg, an expression over varName.
   *)
-  Definition contract_semant (contract : Contract) : Prop :=
-  forall varName pre prog arg resultName (post : prop),
-    contract = MkContract varName pre prog arg resultName post ->
+  Definition func_contract_semant (p : PL.Prog) (contract : FuncContract) : Prop :=
+  forall func varName pre arg resultName (post : prop),
+    contract = MkFuncContract func (MkContract varName pre arg resultName post) ->
     forall inp argVal result,
       semant' (insert varName inp empty) pre ->
       PL.evalArith (insert varName inp empty) arg argVal ->
-      PL.evalProg prog argVal result ->
+      PL.evalFunc p func argVal result ->
       semant' (insert resultName result (insert varName inp empty)) post.
+
+  (* every function contract holds for the program of the contracts *)
+  Definition prog_contract_semant (cs : ProgContract) : Prop :=
+    List.Forall (func_contract_semant (program cs)) cs.
 
   
     

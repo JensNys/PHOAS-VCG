@@ -53,10 +53,30 @@ Inductive Stm : Set :=
   | Let (var:string) (a : Stm) (body:Stm)
   (* if a1 r a2 then s1 else s2 *)
   | If (r : Relop) (a1 a2 : Arith) (s1 s2 : Stm)
-  | Recurse (arg : Arith).
+  | Call (name : string) (arg : Arith).
+
+Inductive Func : Set :=
+  | Fun (functionName : string) (param : string) (body : Stm).
+
+Definition funcName (func : Func) : string :=
+  match func with Fun functionName _ _ => functionName end.
 
 Inductive Prog : Set :=
-  | Fun (functionName : string) (param : string) (body : Stm).
+  | Program (functions : list Func).
+
+(* the first function in the list with the given name, None if there is none *)
+Fixpoint lookupFuncList (functions : list Func) (name : string) : option Func :=
+  match functions with
+  | nil => None
+  | cons (Fun functionName _ _ as func) rest =>
+      if decide (functionName = name) then Some func else lookupFuncList rest name
+  end.
+
+Definition lookupFunc (prog : Prog) (name : string) : option Func :=
+  match prog with
+  | Program functions => lookupFuncList functions name
+  end.
+
   
 (* I use big step semantics because it is closer to the interpreter i already have. 
 The disadvantage of big step semantics is that it doesn't give a semantics to non-terminating programs. 
@@ -111,17 +131,23 @@ Inductive evalStm (p : Prog) (store : stringmap Value) :
       ~ semant_Relop r v1 v2 ->
       evalStm p store s2 result ->
       evalStm p store (If r a1 a2 s1 s2) result
-  | EvalRecurse f param body arg v result store' :
-      p = Fun f param body ->
+  | EvalCall f param body arg v result store':
+      lookupFunc p f = Some (Fun f param body) ->
       evalArith store arg v ->
       evalStm p {[param := v]} body (result, store') ->
-      evalStm p store (Recurse arg) (result, store).
+      evalStm p store (Call f arg) (result, store).
 
 (* big step semantics for programs *)
-Inductive evalProg : Prog -> Value -> Value -> Prop :=
+Inductive evalFunc (p : Prog) : Func -> Value -> Value -> Prop :=
   | EvalFunc f param body input result store' :
-      evalStm (Fun f param body) {[param := input]} body (result, store') ->
-      evalProg (Fun f param body) input result.
+      evalStm p {[param := input]} body (result, store') ->
+      evalFunc p (Fun f param body) input result.
+
+Inductive evalProg (p : Prog) (s:string) :  Value -> Value -> Prop :=
+  | EvalProg inp outp f: 
+          lookupFunc p s = Some f ->
+          evalFunc p f inp outp ->
+          evalProg p s inp outp.
 
 Inductive wfarith (Γ : stringset) : Arith -> Prop :=
 | WfLit n :

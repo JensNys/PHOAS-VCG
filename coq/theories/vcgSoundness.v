@@ -70,16 +70,17 @@ Qed.
 
 (* A correspondence between a FOAS contract and the HOAS contract you get when
    translating it. Related contracts have the same semantics. *)
-Inductive RelHoasFoasContract : Hoas.Contract -> Foas.Contract -> Prop :=
-  | RelMkContract (forallVar result : string) (arg : PL.Arith) (prog : PL.Prog)
+Inductive RelHoasFoasContract : Hoas.FuncContract -> Foas.FuncContract -> Prop :=
+  | RelMkContract (forallVar result : string) (arg : PL.Arith) (func : PL.Func)
       (pre_hoas : PL.Value -> Hoas.prop) (arg_hoas : PL.Value -> PL.Value)
       (post_hoas : PL.Value -> PL.Value -> Hoas.prop)
       (pre_foas post_foas : Foas.prop) :
       (forall v, RelHoasFoas (<[forallVar := v]> ∅) (pre_hoas v) pre_foas) ->
       (forall v, RelArith (<[forallVar := v]> ∅) (arg_hoas v) arg) ->
       (forall v r, RelHoasFoas (<[result := r]> (<[forallVar := v]> ∅)) (post_hoas v r) post_foas) ->
-      RelHoasFoasContract (Hoas.ForallC (fun v => Hoas.HoareTriple (pre_hoas v) prog (arg_hoas v) (post_hoas v)))
-                  (Foas.MkContract forallVar pre_foas prog arg result post_foas).
+      RelHoasFoasContract
+        (Hoas.MkFuncContract func (Hoas.ForallC (fun v => Hoas.HoareTriple (pre_hoas v) (arg_hoas v) (post_hoas v))))
+        (Foas.MkFuncContract func (Foas.MkContract forallVar pre_foas arg result post_foas)).
 
 (* a value related to an expression is the value the expression evaluates to *)
 Lemma rel_arith_evalArith (Γ : stringmap PL.Value) (v v' : PL.Value) (a : PL.Arith) :
@@ -94,12 +95,12 @@ Proof.
   - f_equal; auto.
 Qed.
 
-Lemma rel_contract_semant (h : Hoas.Contract) (c : Foas.Contract) :
-  RelHoasFoasContract h c -> Hoas.contract_semant h -> Foas.contract_semant c.
+Lemma rel_contract_semant (p : PL.Prog) (h : Hoas.FuncContract) (c : Foas.FuncContract) :
+  RelHoasFoasContract h c -> Hoas.func_contract_semant p h -> Foas.func_contract_semant p c.
 Proof.
   intros Hrel Hhoas.
-  destruct Hrel as [forallVar result arg prog pre_hoas arg_hoas post_hoas pre_foas post_foas Hpre Harg Hpost].
-  intros forallVar' pre' prog' arg' result' post' Heq inp argVal res Hpre_foas Hargeval Heval.
+  destruct Hrel as [forallVar result arg func pre_hoas arg_hoas post_hoas pre_foas post_foas Hpre Harg Hpost].
+  intros func' forallVar' pre' arg' result' post' Heq inp argVal res Hpre_foas Hargeval Heval.
   injection Heq as <- <- <- <- <- <-.
   (* the program is called with the value of the argument in both contracts *)
   rewrite <- (rel_arith_evalArith (Harg inp) Hargeval) in Heval.
@@ -107,8 +108,8 @@ Proof.
   specialize (Hpost inp res).
   apply (semant_hoas_foas_env Hpost).
   apply (semant_hoas_foas_env Hpre) in Hpre_foas.
-  unfold Hoas.contract_semant in Hhoas.
-  apply (Hhoas pre_hoas prog arg_hoas post_hoas eq_refl inp res); assumption.
+  unfold Hoas.func_contract_semant in Hhoas.
+  apply (Hhoas func pre_hoas arg_hoas post_hoas eq_refl inp res); assumption.
 Qed.
 
 Lemma rel_arith_interp_to_va_default (store : stringmap PL.Value) (a : PL.Arith)
@@ -152,10 +153,10 @@ Proof.
   - apply rel_arith_interp_to_va_default; assumption.
 Qed.
 
-Lemma rel_contract_foas_to_hoas (c : Foas.Contract) (Hc : Foas_wf.WfContract c) :
-  RelHoasFoasContract (Hoas.foas_contract_to_hoas_contract c) c.
+Lemma rel_contract_foas_to_hoas (c : Foas.FuncContract) (Hc : Foas_wf.WfFuncContract c) :
+  RelHoasFoasContract (Hoas.foas_func_contract_to_hoas_contract c) c.
 Proof.
-  destruct c as [forallVar pre prog arg result post].
+  destruct c as [func [forallVar pre arg result post]].
   destruct Hc as [Hpre [Harg [Hneq Hpost]]].
   simpl.
   constructor; intros.
@@ -179,13 +180,26 @@ Proof.
     assumption.
 Qed.
 
-(* translating a FOAS contract to a HOAS contract preserves its semantics *)
-Lemma contract_translation_preserves_semantics (c : Foas.Contract) (Hc : Foas_wf.WfContract c) :
-  Hoas.contract_semant (Hoas.foas_contract_to_hoas_contract c) -> Foas.contract_semant c.
+(* translating a FOAS program contract to HOAS keeps the functions, so the
+   program of the contracts is the same *)
+Lemma program_foas_to_hoas (cs : Foas.ProgContract) :
+  Hoas.program (Hoas.foas_prog_contract_to_hoas_contract cs) = Foas.program cs.
 Proof.
-  apply rel_contract_semant.
-  apply rel_contract_foas_to_hoas.
-  exact Hc.
+  unfold Hoas.program, Foas.program, Hoas.foas_prog_contract_to_hoas_contract.
+  f_equal. rewrite map_map. apply map_ext. intros []. reflexivity.
+Qed.
+
+(* translating a FOAS program contract to a HOAS one preserves its semantics *)
+Lemma contract_translation_preserves_semantics (cs : Foas.ProgContract) (Hcs : Foas_wf.WfProgContract cs) :
+  Hoas.prog_contract_semant (Hoas.foas_prog_contract_to_hoas_contract cs) -> Foas.prog_contract_semant cs.
+Proof.
+  unfold Hoas.prog_contract_semant, Foas.prog_contract_semant.
+  rewrite program_foas_to_hoas.
+  generalize (Foas.program cs) as p. intros p Hhoas.
+  unfold Hoas.foas_prog_contract_to_hoas_contract in Hhoas.
+  induction Hcs as [| c rest Hc Hrest IH]; simpl in *; inversion Hhoas; subst; constructor.
+  - eapply rel_contract_semant; [apply rel_contract_foas_to_hoas; exact Hc | assumption].
+  - apply IH. assumption.
 Qed.
 
 
@@ -194,23 +208,24 @@ Qed.
 (* 3. Adequacy of the generated verification conditions               *)
 (* ------------------------------------------------------------------ *)
 
-(* when the HOAS verification condition holds, the FOAS contract holds *)
-Theorem hoas_adequate (c : Foas.Contract) (Hc : Foas_wf.WfContract c) :
-  Hoas.semant (vcg.vc_hoas c) -> Foas.contract_semant c.
+(* when the HOAS verification condition holds, the FOAS program contract holds *)
+Theorem hoas_adequate (cs : Foas.ProgContract) (Hcs : Foas_wf.WfProgContract cs) :
+  Hoas.semant (vcg.vc_hoas cs) -> Foas.prog_contract_semant cs.
 Proof.
   intros Hvc.
   rewrite vcg.vc_hoas_unfold in Hvc.
-  apply contract_translation_preserves_semantics; [exact Hc |].
+  apply contract_translation_preserves_semantics; [exact Hcs |].
   apply adequate. exact Hvc.
 Qed.
 
-(* If the verification condition is true, running the program with the right
-   precondition will yield a result with the right postcondition. *)
-Theorem foas_adequate (c : Foas.Contract) (Hc : Foas_wf.WfContract c) :
-  Foas.semant (vcg.vc_foas c) -> Foas.contract_semant c.
+(* If the verification condition is true, running a function of the program
+   with the right precondition will yield a result with the right
+   postcondition, for every function contract. *)
+Theorem foas_adequate (cs : Foas.ProgContract) (Hcs : Foas_wf.WfProgContract cs) :
+  Foas.semant (vcg.vc_foas cs) -> Foas.prog_contract_semant cs.
 Proof.
   intros Hvc.
-  apply hoas_adequate; [exact Hc |].
-  apply (semant_hoas_foas (rel_vc_hoas_foas c)).
+  apply hoas_adequate; [exact Hcs |].
+  apply (semant_hoas_foas (rel_vc_hoas_foas cs)).
   exact Hvc.
 Qed.

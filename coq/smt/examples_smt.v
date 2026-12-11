@@ -1,6 +1,6 @@
-(* Export the verification conditions of all example contracts to SMT-LIB
-   files, one file per contract. Run it with ./run_examples.sh, which then
-   calls z3 on every file. See succ_smt.v for how the extraction works. *)
+(* Export the verification conditions of all example program contracts to
+   SMT-LIB files, one file per program contract. Run it with
+   ./run_examples.sh, which then calls z3 on every file. See succ_smt.v for how the extraction works. *)
 
 From Stdlib Require Import Strings.String Lists.List Extraction ExtrOcamlBasic ExtrOcamlNativeString.
 From Phoas Require Import foas vcGen smtlib examples.
@@ -14,20 +14,23 @@ Extract Constant write_file =>
      output_string oc contents;
      close_out oc)".
 
-(* the example contracts, with the name of their SMT-LIB file *)
-Definition contracts : list (string * Foas.Contract) :=
-  [ ("succ", Examples.succ_contract);
-    ("succ_shifted", Examples.succ_shifted_contract);
-    ("positive", Examples.positive_contract);
-    ("add5to1", Examples.add5to1_contract);
-    ("absoluteValue", Examples.absoluteValue_contract);
-    ("square", Examples.square_contract);
-    ("mySum", Examples.mySum_contract);
-    ("mySum_wrong", Examples.mySum_wrong_contract);
-    ("infinite1", Examples.infinite_contract1);
-    ("infinite2", Examples.infinite_contract2) ].
+(* the example program contracts, with the name of their SMT-LIB file *)
+Definition contracts : list (string * Foas.ProgContract) :=
+  [ ("succ", [Examples.succ_contract]);
+    ("succ_shifted", [Examples.succ_shifted_contract]);
+    ("positive", [Examples.positive_contract]);
+    ("add5to1", [Examples.add5to1_contract]);
+    ("absoluteValue", [Examples.absoluteValue_contract]);
+    ("square", [Examples.square_contract]);
+    ("mySum", [Examples.mySum_contract]);
+    ("mySum_wrong", [Examples.mySum_wrong_contract]);
+    ("infinite1", [Examples.infinite_contract1]);
+    ("infinite2", [Examples.infinite_contract2]);
+    ("quadruple", Examples.quadruple_program_contract);
+    ("even_odd", Examples.even_odd_contract);
+    ("main", Examples.main_program_contract) ].
 
-Definition export (c : string * Foas.Contract) : unit :=
+Definition export (c : string * Foas.ProgContract) : unit :=
   write_file ("vc_" ++ fst c ++ ".smt2") (Smtlib.validity_script (vcg.vc_foas (snd c))).
 
 (* the units are forced one after another by the extracted OCaml code *)

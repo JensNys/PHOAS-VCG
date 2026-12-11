@@ -57,30 +57,60 @@ Inductive prop : Set :=
       
       end.
   
-  Inductive Contract  := 
+  Inductive Contract  :=
      | ForallC (f: PL.Value -> Contract)
-     | HoareTriple (pre : prop) (program : PL.Prog) (arg:PL.Value) (post :PL.Value -> prop).
+     | HoareTriple (pre : prop) (arg:PL.Value) (post :PL.Value -> prop).
+
+  (* the contract of a function, and of a program, as in phoas.v *)
+  Inductive FuncContract :=
+     | MkFuncContract (func : PL.Func) (contract : Contract).
+
+  Definition ProgContract := list FuncContract.
+
+  Definition contract_func (c : FuncContract) : PL.Func :=
+    match c with MkFuncContract func _ => func end.
+
+  Definition program (cs : ProgContract) : PL.Prog :=
+    PL.Program (map contract_func cs).
 
   (* a PHOAS contract over values is a HOAS contract *)
   Fixpoint phoas_to_hoas_contract (c : Phoas.Contract PL.Value) : Contract :=
     match c with
     | Phoas.ForallC f => ForallC (fun v => phoas_to_hoas_contract (f v))
-    | Phoas.HoareTriple pre prog arg post =>
-        HoareTriple (phoas_to_hoas pre) prog arg (fun r => phoas_to_hoas (post r))
+    | Phoas.HoareTriple pre arg post =>
+        HoareTriple (phoas_to_hoas pre) arg (fun r => phoas_to_hoas (post r))
     end.
+
+  Definition phoas_to_hoas_func_contract (c : Phoas.FuncContract PL.Value) : FuncContract :=
+    match c with Phoas.MkFuncContract func c => MkFuncContract func (phoas_to_hoas_contract c) end.
+
+  Definition phoas_to_hoas_prog_contract (cs : Phoas.ProgContract PL.Value) : ProgContract :=
+    map phoas_to_hoas_func_contract cs.
 
   (* and the other way around *)
   Fixpoint hoas_to_phoas_contract (c : Contract) : Phoas.Contract PL.Value :=
     match c with
     | ForallC f => Phoas.ForallC (fun v => hoas_to_phoas_contract (f v))
-    | HoareTriple pre prog arg post =>
-        Phoas.HoareTriple (hoas_to_phoas pre) prog arg (fun r => hoas_to_phoas (post r))
+    | HoareTriple pre arg post =>
+        Phoas.HoareTriple (hoas_to_phoas pre) arg (fun r => hoas_to_phoas (post r))
     end.
+
+  Definition hoas_to_phoas_func_contract (c : FuncContract) : Phoas.FuncContract PL.Value :=
+    match c with MkFuncContract func c => Phoas.MkFuncContract func (hoas_to_phoas_contract c) end.
+
+  Definition hoas_to_phoas_prog_contract (cs : ProgContract) : Phoas.ProgContract PL.Value :=
+    map hoas_to_phoas_func_contract cs.
 
   (* the HOAS contract of a FOAS contract, via the PHOAS contract: the logic
      variables become meta-level values *)
   Definition foas_contract_to_hoas_contract (c : Foas.Contract) : Contract :=
     phoas_to_hoas_contract (Phoas.foas_contract_to_phoas_contract Phoas.valueLogicalValue c).
+
+  Definition foas_func_contract_to_hoas_contract (c : Foas.FuncContract) : FuncContract :=
+    phoas_to_hoas_func_contract (Phoas.foas_func_contract_to_phoas_contract Phoas.valueLogicalValue c).
+
+  Definition foas_prog_contract_to_hoas_contract (cs : Foas.ProgContract) : ProgContract :=
+    map foas_func_contract_to_hoas_contract cs.
 
 
 
@@ -115,9 +145,17 @@ Inductive prop : Set :=
   Lemma inverse_contract (c : Phoas.Contract PL.Value) :
     hoas_to_phoas_contract (phoas_to_hoas_contract c) = c.
   Proof.
-  induction c as [f IH | pre prog arg post]; simpl.
+  induction c as [f IH | pre arg post]; simpl.
   - f_equal. extensionality v. apply IH.
   - rewrite inverse_formula. f_equal. extensionality r. apply inverse_formula.
+  Qed.
+
+  Lemma inverse_prog_contract (cs : Phoas.ProgContract PL.Value) :
+    hoas_to_phoas_prog_contract (phoas_to_hoas_prog_contract cs) = cs.
+  Proof.
+  unfold hoas_to_phoas_prog_contract, phoas_to_hoas_prog_contract.
+  rewrite map_map. rewrite <- (map_id cs) at 2. apply map_ext.
+  intros [func c]. simpl. rewrite inverse_contract. reflexivity.
   Qed.
 
 
@@ -134,11 +172,17 @@ Inductive prop : Set :=
     | Cmp r a b => (semant_Relop r) (a ) (b )
     end.
   
-  Definition contract_semant (contract:Hoas.Contract ) :Prop := forall  pre prog (arg : PL.Value->PL.Value) (post : PL.Value->PL.Value->prop),
-       contract= (ForallC (fun v => HoareTriple (pre v) prog (arg v) (post v) )) ->
+  (* a function contract holds for program p *)
+  Definition func_contract_semant (p : PL.Prog) (contract : FuncContract) : Prop :=
+    forall func pre (arg : PL.Value->PL.Value) (post : PL.Value->PL.Value->prop),
+       contract = MkFuncContract func (ForallC (fun v => HoareTriple (pre v) (arg v) (post v))) ->
        forall inp result, semant (pre inp) ->
-               PL.evalProg prog (arg inp) result ->
+               PL.evalFunc p func (arg inp) result ->
                semant (post inp result).
+
+  (* every function contract holds for the program of the contracts *)
+  Definition prog_contract_semant (cs : ProgContract) : Prop :=
+    List.Forall (func_contract_semant (program cs)) cs.
 
 
 

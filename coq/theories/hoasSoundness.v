@@ -30,40 +30,17 @@ From Phoas Require Import programmingLanguage foas phoas hoas vcGen.
 
 
 
-  (*wp is a precondition*)
-  (* If the generated weakest precondition holds, running the program will yield a result for wich the postcondition holds.  *)
-  (* It might be better to prove this for wp with arbitrary input and map and applying here for a better induction hypothesis  *)
-  (* contract: the contract of the function, which specifies its recursive
-     calls. As stated this lemma is too weak: wp assumes the contract's
-     postcondition for every recursive call, so it needs a hypothesis that the
-     contract holds for the calls, proven by induction on the evaluation. *)
-  Lemma wpPreconditionHoas : forall  (post : PL.Value->Hoas.prop) (stm : PL.Stm)  (inp : PL.Value) (arg : string) result fname
-    (contract : Phoas.Contract PL.Value),
-  (Phoas.semant (vcg.wp Phoas.valueLogicalValue stm contract (vcg.ignore_map (Hoas.hoas_to_phoas ∘  post)) {[arg := inp]})) 
-  ->
-  (PL.evalProg (PL.Fun fname arg stm ) inp result)-> Hoas.semant (post result ).
+  (* When the verification condition of a program contract holds, every
+     function contract holds for the program.
+
+     Still to be proven. The proof is an induction on the evaluation
+     (PL.evalStm) of a function body, for all function contracts at once: the
+     VCG assumes the postcondition of a contract at every call, and the
+     induction hypothesis says that the contract holds for that call, whose
+     evaluation is a sub-derivation. *)
+  Lemma adequate (cs : Hoas.ProgContract) :
+    Hoas.semant (vcg.vc_just_hoas cs) -> Hoas.prog_contract_semant cs.
   Proof.
-  Admitted. (*if pre is a precondition*)
-  
-
-
-
-
-  
-
-  (* when the vc returns a hoas proposition, it's correct wrt operational semantics of the Hoas contract *)
-  Lemma adequate (c : Hoas.Contract) :
-   Hoas.semant (vcg.vc_just_hoas c) ->  Hoas.contract_semant c.
-  Proof.
-  unfold Hoas.contract_semant.
-  intros Hvc pre prog arg post Heq inp result Hpre Heval.
-  subst c.
-  destruct prog as [functionName param body].
-  unfold vcg.vc_just_hoas in Hvc. simpl in Hvc.
-  specialize (Hvc inp Hpre).
-  eapply (@wpPreconditionHoas (post inp) body (arg inp) param result functionName).
-  - apply Hoas.preserves_semantics. exact Hvc.
-  - exact Heval.
-  Qed.
+  Admitted.
 
   End Hoas_Sound.
