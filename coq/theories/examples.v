@@ -210,10 +210,7 @@ change (Foas.semant vc).
   Definition mySum2_program_contract : Foas.ProgContract :=
     [mySum2_contract; mySum_trivial_contract].
 
-  (* the call in sum2 only knows the trivial contract of sum, so nothing is
-     known about its result r, and 2 * (in + r) = in * (in + 1) cannot be
-     proven. The contract of sum2 still holds at runtime: the VCG is
-     incomplete, because it only uses the contracts of called functions. *)
+  (* The program satisfies its contract, however since mySum has a contract that is too weak here, the verification condition can't be proven.. *)
   Compute vcg.vc_foas mySum2_program_contract.
 
   (* the verification condition is false: take in = 1 and r = 5 *)

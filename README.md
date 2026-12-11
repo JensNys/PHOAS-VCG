@@ -1,5 +1,15 @@
 # PHOAS-VCG
-A development for generating verification conditions using PHOAS as intermediate language during the generation. Additionally includes development of mechanized well-formedness and soundness proofs. 
+A development for generating verification conditions using PHOAS as intermediate language during the generation. These can be outputted to the SMT-LIB format and solved by an external SMT solver. Additionally includes development of mechanized well-formedness and soundness proofs. 
+
+You can build the project by running 
+```
+rocq makefile -f _CoqProject -o Makefile.coq && make -f Makefile.coq -j8
+```
+You can run the verification condition generator on some examples and solving them with Z3 by running 
+```
+./coq/smt/run_examples.sh
+```
+
 
 # Conferences
 Below is a table of conferences and their deadlines. When the next deadline is not yet known I included the deadline of the previous year
